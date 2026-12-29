@@ -2273,31 +2273,96 @@
       }
     }
 
-    // Segunda Nave Aliada Bot (Atalho F3): voa em formação, desvia de tiros e atira com a mesma arma!
+    // Segunda Nave Aliada Bot (Atalho F3): ESPELHO DE PODER DO JOGADOR em outra área da tela!
     if (wingman.active) {
-      let targetX = Math.max(40, player.x - 26);
-      let targetY = player.y > H * 0.5 ? Math.max(ceilingY() + 34, player.y - 68) : Math.min(floorY() - 34, player.y + 68);
+      const topL = ceilingY() + 34;
+      const botL = floorY() - 34;
+      // Posiciona-se no hemisfério oposto ao jogador (nunca grudada!) e caça inimigos da outra faixa
+      let targetX = Math.max(90, Math.min(W * 0.44, (player.x < W * 0.28 ? player.x + 125 : player.x - 95) + Math.sin(animTime * 1.6) * 42));
+      let targetY = H - player.y;
+
+      // Escolhe um inimigo na outra área da tela para cobrir o campo inteiro!
+      const farEnemy = enemies.find((e) => e.x > wingman.x - 20 && Math.abs(e.y - player.y) > 95);
+      if (farEnemy) {
+        targetY = farEnemy.y;
+      } else if (boss) {
+        targetY = boss.y + (player.y > boss.y ? -90 : 90);
+      }
+
+      // Desvia de obstáculos e tiros inimigos na própria faixa
+      for (const ob of obstacles) {
+        if (ob.x + ob.w > wingman.x - 20 && ob.x < wingman.x + 180) {
+          if (ob.fromTop) targetY = Math.max(targetY, ob.y + ob.h + 36);
+          else if (ob.y + ob.h >= floorY() - 12) targetY = Math.min(targetY, ob.y - 36);
+        }
+      }
       for (const eb of enemyBullets) {
-        if (Math.hypot(eb.x - wingman.x, eb.y - wingman.y) < 62) {
-          targetY += wingman.y >= eb.y ? 48 : -48;
+        if (Math.hypot(eb.x - wingman.x, eb.y - wingman.y) < 68) {
+          targetY += wingman.y >= eb.y ? 56 : -56;
           break;
         }
       }
-      const nextY = wingman.y + (targetY - wingman.y) * Math.min(1, dt * 8);
+      targetY = Math.max(topL, Math.min(botL, targetY));
+
+      const nextY = wingman.y + (targetY - wingman.y) * Math.min(1, dt * 6.5);
       wingman.vy = (nextY - wingman.y) / Math.max(0.001, dt);
-      wingman.x += (targetX - wingman.x) * Math.min(1, dt * 8);
+      wingman.x += (targetX - wingman.x) * Math.min(1, dt * 5.5);
       wingman.y = Math.max(ceilingY() + 18, Math.min(floorY() - 18, nextY));
 
       wingman.fireCd -= dt;
       if (wingman.fireCd <= 0 && (enemies.length > 0 || boss)) {
-        wingman.fireCd = Math.max(0.09, 0.22 / (1 + perks.wingmanTurbo * 0.3));
-        const wDmg = Math.round(10 * perks.dmgMult);
-        bullets.push({
-          x: wingman.x + 20, y: wingman.y, vx: 740, vy: 0, w: 16, h: 4,
-          damage: wDmg, pierce: activeWeaponMode === 'railgun',
-          homing: activeWeaponMode === 'swarm',
-          color: WEAPON_MODES[activeWeaponMode].color, core: '#ffffff'
-        });
+        const scW = SHIP_CLASSES[selectedShip] || SHIP_CLASSES.r90;
+        const odFireW = overdriveTimer > 0 ? 1.55 : 1.0;
+        wingman.fireCd = Math.max(0.09, 0.15 / (scW.fireRateMult * (perks.fireRateMult || 1) * (1 + perks.wingmanTurbo * 0.25) * odFireW));
+        const sFormW = getShipForm();
+        const odDmgW = overdriveTimer > 0 ? 1.42 : 1.0;
+        const wDmg = Math.round((10 + (sFormW - 1) * 2.5) * perks.dmgMult * scW.dmgMult * odDmgW * (1 + (player.armorTier || 0) * 0.15));
+
+        // Espelho exato dos 1 -> 5 feixes principais do jogador!
+        const wOffsets =
+          sFormW >= 7 ? [-14, -7, 0, 7, 14] :
+          sFormW >= 5 ? [-11, -4, 4, 11] :
+          sFormW >= 3 ? [-9, 0, 9] :
+          sFormW >= 2 ? [-5, 5] : [0];
+        for (const offY of wOffsets) {
+          bullets.push({
+            x: wingman.x + 24,
+            y: wingman.y + offY,
+            vx: 760 + sFormW * 15,
+            vy: 0,
+            w: activeWeaponMode === 'railgun' ? 38 + sFormW * 3 : 18 + sFormW,
+            h: activeWeaponMode === 'railgun' ? 6 : 4,
+            damage: activeWeaponMode === 'railgun' ? Math.round(wDmg * 1.9) : wDmg,
+            pierce: activeWeaponMode === 'railgun',
+            homing: activeWeaponMode === 'swarm' || activeWeaponMode === 'homing_laser' || selectedShip === 'phantom',
+            color: WEAPON_MODES[activeWeaponMode].color,
+            core: '#ffffff'
+          });
+        }
+        // Espelha também poderes especiais (Tesla, Mísseis Valkyrie/Swarm, Leque)
+        if ((activeWeaponMode === 'tesla' || selectedShip === 'nova') && enemies.length > 0) {
+          const nearT = enemies.find((e) => e.x > wingman.x && Math.hypot(e.x - wingman.x, e.y - wingman.y) < 310);
+          if (nearT) {
+            teslaBeams.push({ x1: wingman.x + 22, y1: wingman.y, x2: nearT.x, y2: nearT.y, life: 0.12, color: '#7dd3fc' });
+            nearT.hp -= Math.round(wDmg * 0.8);
+            nearT.hitFlash = 0.12;
+          }
+        }
+        if (activeWeaponMode === 'swarm' || selectedShip === 'valkyrie') {
+          for (const sy of [-10, 10]) {
+            bullets.push({
+              x: wingman.x + 10, y: wingman.y + sy, vx: 320, vy: sy * 6, w: 12, h: 4,
+              damage: Math.round(wDmg * 0.85), pierce: false, homing: true, color: '#facc15', core: '#ffffff'
+            });
+          }
+        } else if (activeWeaponMode === 'spread') {
+          for (const a of [-0.26, 0.26]) {
+            bullets.push({
+              x: wingman.x + 20, y: wingman.y, vx: Math.cos(a) * 690, vy: Math.sin(a) * 690,
+              w: 14, h: 4, damage: Math.round(wDmg * 0.72), pierce: false, color: '#34d399', core: '#ffffff'
+            });
+          }
+        }
         AudioFX.playShot(false, activeWeaponMode, -0.35);
       }
     }
@@ -3244,10 +3309,11 @@
       Renderer.drawForcePod(ctx, pod, FORCE_TYPES[force.type], animTime);
     }
 
-    // Segunda Nave Aliada Bot 3D
+    // Segunda Nave Aliada Bot 3D (Espelho do modelo 3D selecionado pelo jogador!)
     if (wingman.active && state !== 'gameover' && Ship3D) {
       Ship3D.drawShip3D(ctx, {
         x: wingman.x, y: wingman.y, vy: wingman.vy, shipForm: getShipForm(),
+        armorTier: player.armorTier || 0, shipClass: selectedShip,
         skinId: selectedSkin, customColors, isWingman: true, time: animTime
       });
     }
