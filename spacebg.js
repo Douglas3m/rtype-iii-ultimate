@@ -1,6 +1,20 @@
 // Espaço Profundo Realista Pré-Assado (Horizontal) para R-TYPE III Ultimate — Otimizado para iGPU
 window.RTypeSpaceBG = (() => {
   const STAR_COLORS = ['165,204,255', '220,236,255', '255,250,240', '255,224,178', '255,188,148'];
+  const NASA_BG_FILES = [
+    'assets/bg/bg1_carina.jpg',
+    'assets/bg/bg2_pillars.jpg',
+    'assets/bg/bg3_andromeda.jpg',
+    'assets/bg/bg4_crab.jpg',
+    'assets/bg/bg5_whirlpool.jpg',
+    'assets/bg/bg6_orion.jpg'
+  ];
+  const nasaImgs = NASA_BG_FILES.map((src) => {
+    const img = new Image();
+    img.src = src;
+    return img;
+  });
+  let bgScrollX = 0;
   let width = 960;
   let height = 540;
   let stars = [];
@@ -203,6 +217,7 @@ window.RTypeSpaceBG = (() => {
         planetKey = '';
       }
     }
+    bgScrollX = (bgScrollX + 18 * f * dt) % (width * 2);
     moonAngle += dt * 0.25 * f;
 
     if (!reducedMotion) {
@@ -238,6 +253,29 @@ window.RTypeSpaceBG = (() => {
     }
 
     ctx.drawImage(backdropCache, 0, 0, width, height);
+
+    // Fotografia Espacial Real da NASA (Hubble / James Webb) com parallax horizontal espelhado sem emenda!
+    const bgIdx = Math.max(0, (st.num || 1) - 1) % nasaImgs.length;
+    const photo = nasaImgs[bgIdx];
+    if (photo && photo.complete && photo.naturalWidth > 0) {
+      const off = bgScrollX % (width * 2);
+      ctx.save();
+      ctx.globalAlpha = 0.62;
+      // Tile 1 (normal) + Tile 2 (espelhado) + Tile 3 (normal) para rolagem infinita sem corte
+      ctx.drawImage(photo, -off, 0, width, height);
+      ctx.save();
+      ctx.translate(width * 2 - off, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(photo, 0, 0, width, height);
+      ctx.restore();
+      if (off > width) {
+        ctx.drawImage(photo, width * 2 - off, 0, width, height);
+      }
+      ctx.restore();
+      // Véu sutil de contraste para destacar naves e projéteis
+      ctx.fillStyle = 'rgba(3, 7, 18, 0.26)';
+      ctx.fillRect(0, 0, width, height);
+    }
 
     for (let i = 0; i < nebulae.length; i++) {
       const n = nebulae[i];

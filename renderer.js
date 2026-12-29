@@ -648,6 +648,90 @@ window.RTypeRenderer = (() => {
       return;
     }
 
+    // Arraia Furtiva (Stealth Manta — asas varridas ciano)
+    if (e.type === 'stealth_manta') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const r = e.r || 22;
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#0f172a';
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.15, 0);
+      ctx.lineTo(r * 0.35, -r * 1.25);
+      ctx.lineTo(r * 0.95, -r * 0.25);
+      ctx.lineTo(r * 0.5, 0);
+      ctx.lineTo(r * 0.95, r * 0.25);
+      ctx.lineTo(r * 0.35, r * 1.25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(-3, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Disco Giratório Blade (Orbital Spinner — lâminas giratórias douradas)
+    if (e.type === 'orbital_spinner') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(time * 7);
+      const r = e.r || 21;
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#334155';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        const rr = k % 2 === 0 ? r * 1.15 : r * 0.5;
+        if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Medusa Bio-Espacial (Plasma Jelly — cúpula pulsante + tentáculos!)
+    if (e.type === 'plasma_jelly') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const r = e.r || 22;
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 2.2;
+      for (const ty of [-10, -3, 4, 11]) {
+        ctx.beginPath();
+        ctx.moveTo(4, ty);
+        ctx.quadraticCurveTo(r * 0.85, ty + Math.sin(time * 8 + ty) * 7, r * 1.4, ty);
+        ctx.stroke();
+      }
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(190, 24, 93, 0.78)';
+      ctx.strokeStyle = '#f9a8d4';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.85, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.lineTo(6, -r * 0.7);
+      ctx.lineTo(6, r * 0.7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(-5, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
     // Meteoro Espacial Flamejante (evento Chuva de Meteoros)
     if (e.type === 'meteor') {
       ctx.save();
@@ -1164,6 +1248,65 @@ window.RTypeRenderer = (() => {
         ctx.globalAlpha = 0.55;
         ctx.fillStyle = st.wallAccent || '#fb923c';
         ctx.fillRect(ob.x + ob.w * 0.45, ob.y + ob.h * 0.2, 3, Math.max(8, ob.h * 0.45));
+        ctx.restore();
+        continue;
+      }
+
+      // Serra Circular Orbital (lâmina dentada giratória letal!)
+      if (ob.kind === 'saw_blade') {
+        const cx = ob.x + ob.w * 0.5;
+        const cy = ob.y + ob.h * 0.5;
+        const r = ob.w * 0.5;
+        ctx.translate(cx, cy);
+        ctx.rotate(time * 10);
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let t = 0; t < 16; t++) {
+          const a = (t / 16) * Math.PI * 2;
+          const rr = t % 2 === 0 ? r * 1.08 : r * 0.74;
+          if (t === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+
+      // Mina Espinhosa Orbital Flutuante (destrutível, letal ao tocar!)
+      if (ob.kind === 'spike_mine') {
+        const cx = ob.x + ob.w * 0.5;
+        const cy = ob.y + ob.h * 0.5;
+        const r = ob.w * 0.44;
+        ctx.translate(cx, cy);
+        ctx.rotate(time * 1.8);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.4;
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6);
+          ctx.lineTo(Math.cos(a) * r * 1.35, Math.sin(a) * r * 1.35);
+          ctx.stroke();
+        }
+        ctx.fillStyle = ob.hitFlash > 0 ? '#ffffff' : '#1e293b';
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = Math.sin(time * 10) > 0 ? '#ff3b6b' : '#fde047';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
         continue;
       }

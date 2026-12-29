@@ -358,7 +358,7 @@
         obstacles.push({ x: ox, y: botY, w: segW + 2, h: botH, fromTop: false, kind: 'cave', destructible: false, hp: 9999, hitFlash: 0 });
       }
       return (segs * segW + 240) / 145;
-    } else if (roll < 0.42) {
+    } else if (roll < 0.40) {
       // 2. PORTAS BLINDADAS QUE ABREM E FECHAM (duas folhas sincronizadas!)
       const half = playable * 0.5;
       const phase = Math.random() * Math.PI * 2;
@@ -370,7 +370,7 @@
         x: W + 40, y: top + half, w: 34, h: half, maxH: half, topEdge: top, botEdge: bot,
         fromTop: false, kind: 'blast_door', doorPhase: phase, openRatio: 0.5, destructible: false, hp: 9999, hitFlash: 0
       });
-    } else if (roll < 0.50) {
+    } else if (roll < 0.49) {
       // 3. CANHÃO DE LASER FIXO (destrutível! Carrega mira amarela e dispara feixe contínuo!)
       const fromTop = Math.random() < 0.5;
       obstacles.push({
@@ -379,8 +379,28 @@
         charging: false, firing: false, beamLen: Math.round((playable - 34) * 0.82),
         destructible: true, hp: scaleEnemyHp(80, 'heavy'), hitFlash: 0
       });
-    } else if (roll < 0.64) {
-      // 4. PISTÃO / PRENSA MÓVEL (sobe e desce ritmicamente!)
+    } else if (roll < 0.58) {
+      // 4. SERRA CIRCULAR ORBITAL (gira e oscila na vertical!)
+      const baseY = top + playable * 0.5 - 24;
+      obstacles.push({
+        x: W + 40, y: baseY, baseY, w: 48, h: 48,
+        fromTop: false, kind: 'saw_blade', sawPhase: Math.random() * Math.PI * 2,
+        sawAmp: Math.round(playable * 0.32), destructible: false, hp: 9999, hitFlash: 0
+      });
+    } else if (roll < 0.67) {
+      // 5. CAMPO DE MINAS ESPINHOSAS FLUTUANTES (2 a 3 minas destrutíveis — letais se colidir!)
+      const count = 2 + (stageIndex >= 2 ? 1 : 0);
+      for (let m = 0; m < count; m++) {
+        const my = top + 44 + ((playable - 88) * (m + 0.5)) / count + (Math.random() - 0.5) * 26;
+        obstacles.push({
+          x: W + 40 + m * 58, y: my - 18, w: 36, h: 36,
+          fromTop: false, kind: 'spike_mine', destructible: true,
+          hp: scaleEnemyHp(45, 'medium'), hitFlash: 0
+        });
+      }
+      return 3.4;
+    } else if (roll < 0.75) {
+      // 6. PISTÃO / PRENSA MÓVEL (sobe e desce ritmicamente!)
       const fromTop = Math.random() < 0.5;
       const baseH = Math.round(playable * 0.36);
       obstacles.push({
@@ -397,8 +417,8 @@
         hp: 9999,
         hitFlash: 0
       });
-    } else if (roll < 0.55 && stageIndex >= 1) {
-      // 3. BARREIRA LASER PULSANTE (liga e desliga em ciclos com aviso!)
+    } else if (roll < 0.82 && stageIndex >= 1) {
+      // 7. BARREIRA LASER PULSANTE (liga e desliga em ciclos com aviso!)
       obstacles.push({
         x: W + 40,
         y: top,
@@ -413,14 +433,14 @@
         hp: 9999,
         hitFlash: 0
       });
-    } else if (roll < 0.72) {
-      // 4. Pilar clássico de Teto ou Chão (obriga a subir ou descer)
+    } else if (roll < 0.89) {
+      // 8. Pilar clássico de Teto ou Chão (obriga a subir ou descer)
       const fromTop = Math.random() < 0.5;
       const h = Math.round(playable * (0.42 + Math.random() * 0.16));
       obstacles.push({ x: W + 40, y: fromTop ? top : bot - h, w, h, fromTop, kind: 'pillar', destructible: false, hp: 9999, hitFlash: 0 });
-    } else if (roll < 0.86) {
-      // 5. Portão Estreito com passagem central
-      const gap = Math.max(122, 152 - stageIndex * 4);
+    } else if (roll < 0.95) {
+      // 9. Portão Estreito com passagem central
+      const gap = Math.max(134, 162 - stageIndex * 4);
       const gapY = top + 44 + Math.random() * Math.max(30, playable - gap - 88);
       obstacles.push({ x: W + 40, y: top, w, h: Math.max(24, gapY - top), fromTop: true, kind: 'gate', destructible: false, hp: 9999, hitFlash: 0 });
       obstacles.push({ x: W + 40, y: gapY + gap, w, h: Math.max(24, bot - (gapY + gap)), fromTop: false, kind: 'gate', destructible: false, hp: 9999, hitFlash: 0 });
@@ -660,6 +680,9 @@
     score = Number(sv.score || 0);
     stageStartScore = score;
     lives = Math.max(1, Number(sv.lives || 3));
+    const scRes = SHIP_CLASSES[selectedShip] || SHIP_CLASSES.r90;
+    maxLifeHp = scRes.maxLifeHp || 6;
+    lifeHp = maxLifeHp;
     outerShield = Number(sv.outerShield ?? 1);
     shieldIntegrity = Number(sv.shieldIntegrity ?? 100);
     atoms = Math.min(MAX_ORBIT_ATOMS, Number(sv.atoms ?? 3));
@@ -1450,13 +1473,39 @@
           radius: 14, r: 14, color: '#ef4444', score: 200, fireCd: 1.4
         });
       }
-    } else if (r < 0.92) {
+    } else if (r < 0.90) {
       // 8. Atirador de Anéis de Plasma (Fogo ou Gelo!)
       const hp = scaleEnemyHp(66, 'medium');
       enemies.push({
         type: 'ring_shooter', x: W + 40, y: minY + Math.random() * (maxY - minY),
         vx: -110 * advMult, vy: (Math.random() - 0.5) * 60,
         hp, maxHp: hp, radius: 23, r: 23, color: currentElement === 'ice' ? '#38bdf8' : '#f97316', score: 340, fireCd: 1.35
+      });
+    } else if (r < 0.94) {
+      // 9. ARRAIA FURTIVA (Stealth Manta — asas largas + rajada dupla!)
+      const hp = scaleEnemyHp(58, 'medium');
+      const by = minY + Math.random() * (maxY - minY);
+      enemies.push({
+        type: 'stealth_manta', x: W + 44, y: by, baseY: by,
+        vx: -155 * advMult, phase: Math.random() * 6, hp, maxHp: hp,
+        radius: 22, r: 22, color: '#22d3ee', score: 380, fireCd: 1.3
+      });
+    } else if (r < 0.97) {
+      // 10. DISCO GIRATÓRIO BLADE (Orbital Spinner — atira em cruz 4 direções!)
+      const hp = scaleEnemyHp(64, 'medium');
+      enemies.push({
+        type: 'orbital_spinner', x: W + 40, y: minY + Math.random() * (maxY - minY),
+        vx: -120 * advMult, vy: (Math.random() - 0.5) * 75, phase: 0,
+        hp, maxHp: hp, radius: 21, r: 21, color: '#facc15', score: 410, fireCd: 1.25
+      });
+    } else if (r < 0.99) {
+      // 11. MEDUSA BIO-ESPACIAL (Plasma Jelly — tentáculos pulsantes!)
+      const hp = scaleEnemyHp(74, 'medium');
+      const by = minY + Math.random() * (maxY - minY);
+      enemies.push({
+        type: 'plasma_jelly', x: W + 40, y: by, baseY: by,
+        vx: -95 * advMult, phase: Math.random() * 6, hp, maxHp: hp,
+        radius: 22, r: 22, color: '#f472b6', score: 420, fireCd: 1.45
       });
     } else if (currentStage().hasCeiling) {
       // 9. Torre fixa
@@ -1499,8 +1548,8 @@
   function spawnStageBoss() {
     const st = currentStage();
     const advMult = gameMode === 'advanced' ? 1.3 : 1.0;
-    // +30% mais resistência nos chefões (1.15 * 1.30 = 1.495) + formas 3D distintas por fase!
-    const scaledBossHp = scaleEnemyHp(st.boss.hp * 1.495 * advMult, 'boss');
+    // +25% mais resistência adicional nos chefões (1.495 * 1.25 = 1.87) + formas 3D distintas por fase!
+    const scaledBossHp = scaleEnemyHp(st.boss.hp * 1.87 * advMult, 'boss');
     const partHp = Math.max(100, Math.round(scaledBossHp * 0.24));
     boss = {
       name: st.boss.name,
@@ -1528,20 +1577,14 @@
     updateHUD();
   }
 
-  function damagePlayer(instantObstacleKill = false) {
+  function damagePlayer(isLethal = false) {
     if (player.invuln > 0 || overdriveTimer > 0) return;
     comboCount = 0;
     comboTimer = 0;
 
-    // Dispara Onda Radioativa de contra-ataque se tiver Átomos!
-    if (atoms > 0 || atomLives > 0) {
-      emitRadioactiveWave();
-    }
-
-    // Obstáculos sólidos (paredes, túneis, portas, pistões) tiram 1 vida direto!
-    // Todo o resto (tiros, lasers, inimigos, chefes) desgasta primeiro o Escudo e depois a barra de casco (5-7 pts).
-    if (!instantObstacleKill) {
-      // Proteção Externa absorve o golpe; quando 1 escudo quebra, gera EXPLOSÃO QUE LIMPA TUDO!
+    // DANO NÃO LETAL (tiros, lasers, inimigos comuns, subchefes):
+    // Diminui primeiro o Escudo Externo e depois os 5 a 7 pontos da barra de casco (lifeHp) antes de perder 1 vida!
+    if (!isLethal) {
       if (outerShield > 0) {
         shieldIntegrity -= 55;
         if (shieldIntegrity <= 0) {
@@ -1553,41 +1596,43 @@
           AudioFX.playHit();
           if (!prefersReducedMotion) shakeTime = 0.22;
         }
-        player.invuln = 1.65;
+        player.invuln = 1.55;
         updateHUD();
         return;
       }
 
-      // Cada vida possui barra de resistência (5 a 7 pontos de casco antes de perder a vida!)
-      if (lifeHp > 1) {
-        lifeHp--;
-        player.invuln = 1.35;
+      // Barra de vida (5 a 7 toques por vida): só perde a vida quando chegar a 0!
+      lifeHp = Math.max(0, lifeHp - 1);
+      if (lifeHp > 0) {
+        player.invuln = 1.25;
         AudioFX.playHit();
         spawnExplosion(player.x, player.y, '#fb923c', 16);
-        if (!prefersReducedMotion) shakeTime = 0.24;
-        spawnPopup(player.x, player.y - 30, `❤️ CASCO ${lifeHp}/${maxLifeHp}`, lifeHp <= 2 ? '#ff3b6b' : '#facc15');
+        if (!prefersReducedMotion) shakeTime = 0.22;
+        spawnPopup(player.x, player.y - 30, `❤️ VIDA ${lifeHp}/${maxLifeHp}`, lifeHp <= 2 ? '#ff3b6b' : '#facc15');
+        updateHUD();
+        return;
+      }
+
+      // Casco zerou por dano não letal -> Vida Atômica pode salvar!
+      if (atomLives > 0) {
+        atomLives--;
+        atoms = MAX_ORBIT_ATOMS;
+        lifeHp = maxLifeHp;
+        player.invuln = 2.4;
+        emitRadioactiveWave(true);
+        spawnPopup(player.x, player.y - 34, `☢️ VIDA ATÔMICA SALVOU! (${atomLives})`, '#bef264');
         updateHUD();
         return;
       }
     } else {
-      spawnPopup(player.x, player.y - 34, '💥 COLISÃO EM OBSTÁCULO! -1 VIDA', '#ff3b6b');
+      // DANO LETAL (Obstáculos, Cavernas, Objetos sólidos ou Colisão direta com o Chefão):
+      // Perde 1 vida direto e reposiciona com segurança SEM destruir os obstáculos nem a tela!
+      spawnPopup(player.x, player.y - 34, '💀 IMPACTO LETAL! -1 VIDA', '#ff3b6b');
     }
 
     AudioFX.playExplosion(true);
     spawnExplosion(player.x, player.y, '#38bdf8', 36);
     if (!prefersReducedMotion) shakeTime = 0.35;
-
-    // Vida Atômica (cada 12 átomos extras) salva E dispara explosão atômica que limpa até barreiras!
-    if (atomLives > 0) {
-      atomLives--;
-      atoms = MAX_ORBIT_ATOMS;
-      lifeHp = maxLifeHp;
-      player.invuln = 2.4;
-      emitRadioactiveWave(true);
-      spawnPopup(player.x, player.y - 34, `☢️ VIDA ATÔMICA SALVOU E LIMPOU TUDO! (${atomLives})`, '#bef264');
-      updateHUD();
-      return;
-    }
 
     lives--;
     lifeHp = maxLifeHp;
@@ -2328,6 +2373,12 @@
         ob.y = ob.fromTop ? ob.baseY + Math.max(0, offset) : ob.baseY - Math.max(0, offset);
       }
 
+      // Serra Circular Orbital gira e oscila na vertical!
+      if (ob.kind === 'saw_blade') {
+        ob.sawPhase += dt * (2.1 + stageIndex * 0.1);
+        ob.y = ob.baseY + Math.sin(ob.sawPhase) * ob.sawAmp;
+      }
+
       // Portas Blindadas que Abrem e Fecham suavemente em ciclo (com janela justa de passagem!)
       if (ob.kind === 'blast_door') {
         ob.doorPhase += dt * (1.7 + stageIndex * 0.08);
@@ -2504,10 +2555,16 @@
       const rage = e.maxHp ? Math.max(0, Math.min(1, 1 - e.hp / e.maxHp)) : 0;
       const rageSpdMult = 1 + rage * 0.45;
 
-      if (e.type === 'scout' || e.type === 'micro_drone') {
-        e.phase += dt * (e.type === 'micro_drone' ? 5.6 : 4.2);
+      if (e.type === 'scout' || e.type === 'micro_drone' || e.type === 'stealth_manta' || e.type === 'plasma_jelly') {
+        e.phase += dt * (e.type === 'micro_drone' ? 5.6 : e.type === 'stealth_manta' ? 3.4 : e.type === 'plasma_jelly' ? 2.6 : 4.2);
         e.x += e.vx * rageSpdMult * dt;
-        e.y = e.baseY + Math.sin(e.phase) * (e.type === 'micro_drone' ? 32 : 44);
+        const amp = e.type === 'micro_drone' ? 32 : e.type === 'stealth_manta' ? 62 : e.type === 'plasma_jelly' ? 48 : 44;
+        e.y = Math.max(ceilingY() + 24, Math.min(floorY() - 24, (e.baseY ?? e.y) + Math.sin(e.phase) * amp));
+      } else if (e.type === 'orbital_spinner') {
+        e.phase += dt * 5.2;
+        e.x += e.vx * rageSpdMult * dt;
+        e.y += (e.vy || 0) * rageSpdMult * dt;
+        if (e.y < ceilingY() + 30 || e.y > floorY() - 30) e.vy = -(e.vy || 0);
       } else if (e.type === 'snake') {
         e.phase += dt * (3.8 + rage * 2.0);
         e.x += e.vx * rageSpdMult * dt;
@@ -2597,7 +2654,13 @@
             enemyBullets.push({ x: e.x - 14, y: e.y, vx: Math.cos(baseAng + sp) * bSpd * 1.08, vy: Math.sin(baseAng + sp) * bSpd * 1.08, r: 5.5, color: rage > 0.4 ? '#ff3b6b' : '#38bdf8' });
           }
           e.fireCd = Math.max(0.58, 1.25 - stageIndex * 0.09);
-        } else if (e.type === 'heavy' || e.type === 'shielded') {
+        } else if (e.type === 'orbital_spinner') {
+          for (let k = 0; k < 4; k++) {
+            const ang = (k * Math.PI) / 2 + e.phase;
+            enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * bSpd * 0.9, vy: Math.sin(ang) * bSpd * 0.9, r: 5, color: '#fde047' });
+          }
+          e.fireCd = Math.max(0.75, 1.35 - stageIndex * 0.08);
+        } else if (e.type === 'heavy' || e.type === 'shielded' || e.type === 'stealth_manta') {
           const baseAng = Math.atan2(player.y - e.y, player.x - e.x);
           for (const sp of [-0.16, 0.16]) {
             enemyBullets.push({ x: e.x - 10, y: e.y, vx: Math.cos(baseAng + sp) * bSpd, vy: Math.sin(baseAng + sp) * bSpd, r: 5.5, color: elemCol });
@@ -2799,7 +2862,7 @@
       }
 
       if (Math.hypot(boss.x - player.x, boss.y - player.y) < boss.radius + 14) {
-        damagePlayer();
+        damagePlayer(true); // Chefão é LETAL ao colidir diretamente!
         return;
       }
 
@@ -3426,6 +3489,9 @@
     endDialog.returnValue = '';
     if (action === 'continue') {
       lives = 3;
+      const scCont = SHIP_CLASSES[selectedShip] || SHIP_CLASSES.r90;
+      maxLifeHp = scCont.maxLifeHp || 6;
+      lifeHp = maxLifeHp;
       state = 'playing';
       loadStage(stageIndex);
     } else if (action === 'restart') {
