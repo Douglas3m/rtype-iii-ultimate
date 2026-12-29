@@ -47,17 +47,20 @@ window.RTypeShip3D = (() => {
 
   const meshCache = new Map();
 
-  // Silhueta clássica da R-90 Ragnarok (nariz esguio + canhão Wave Cannon + cabine bolha grande + faixas vermelhas + asas varridas)
-  function buildR90Mesh(shipForm, armorTier, isWingman) {
+  // Silhueta 3D para as 3 Naves Jogáveis: R-90 Ragnarok, R-99 Shadow e R-100 Titan
+  function buildR90Mesh(shipForm, armorTier, isWingman, shipClass = 'r90') {
     const form = Math.max(1, Math.min(8, shipForm));
     const armor = Math.max(0, Math.min(4, armorTier));
     const s = isWingman ? 0.84 : 1.0;
 
-    const noseX = (31 + Math.min(form, 6) * 1.4) * s;
-    const tailX = (-21 - Math.min(form, 6) * 1.0) * s;
-    const wingY = (17 + Math.min(form, 6) * 1.8) * s;
-    const bodyY = (6.8 + armor * 0.55) * s;
-    const depthZ = (7.4 + armor * 0.5) * s;
+    const isShadow = shipClass === 'shadow' && !isWingman;
+    const isTitan = shipClass === 'titan' && !isWingman;
+
+    const noseX = (31 + Math.min(form, 6) * 1.4) * s * (isShadow ? 1.18 : isTitan ? 0.94 : 1.0);
+    const tailX = (-21 - Math.min(form, 6) * 1.0) * s * (isTitan ? 1.1 : 1.0);
+    const wingY = (17 + Math.min(form, 6) * 1.8) * s * (isShadow ? 1.12 : isTitan ? 1.22 : 1.0);
+    const bodyY = (6.8 + armor * 0.55) * s * (isShadow ? 0.82 : isTitan ? 1.32 : 1.0);
+    const depthZ = (7.4 + armor * 0.5) * s * (isTitan ? 1.2 : 1.0);
 
     const verts = [
       [noseX, 0, 0.4],                    // 0: ponta do canhão Wave Cannon
@@ -151,13 +154,39 @@ window.RTypeShip3D = (() => {
       }
     }
 
-    return { verts, faces, s, tailX, noseX, wingY, form, armor };
+    // Geometria exclusiva da R-99 Shadow (asas stealth varridas para frente)
+    if (isShadow) {
+      for (const side of [-1, 1]) {
+        const b = verts.length;
+        verts.push(
+          [noseX * 0.55, side * wingY * 0.92, -0.5],
+          [noseX * 0.05, side * bodyY * 0.95, 1.8],
+          [tailX * 0.35, side * wingY * 0.65, -0.8]
+        );
+        faces.push({ idx: [b, b + 1, b + 2], mat: 'accent', doubleSided: true });
+      }
+    }
+
+    // Geometria exclusiva da R-100 Titan (naceles blindadas duplas pesadas)
+    if (isTitan) {
+      for (const side of [-1, 1]) {
+        const b = verts.length;
+        verts.push(
+          [noseX * 0.62, side * (bodyY + 4.2), 1.6],
+          [tailX * 0.78, side * (bodyY + 5.8), 2.4],
+          [tailX * 0.85, side * (bodyY + 1.5), -1.0]
+        );
+        faces.push({ idx: [b, b + 1, b + 2], mat: 'armor', doubleSided: true });
+      }
+    }
+
+    return { verts, faces, s, tailX, noseX, wingY, form, armor, shipClass };
   }
 
-  function getMesh(form, armor, isWingman) {
-    const key = `${Math.max(1, Math.min(8, form))}_${Math.max(0, Math.min(4, armor))}_${isWingman ? 1 : 0}`;
+  function getMesh(form, armor, isWingman, shipClass = 'r90') {
+    const key = `${Math.max(1, Math.min(8, form))}_${Math.max(0, Math.min(4, armor))}_${isWingman ? 1 : 0}_${shipClass}`;
     let m = meshCache.get(key);
-    if (!m) { m = buildR90Mesh(form, armor, isWingman); meshCache.set(key, m); }
+    if (!m) { m = buildR90Mesh(form, armor, isWingman, shipClass); meshCache.set(key, m); }
     return m;
   }
 
@@ -174,8 +203,8 @@ window.RTypeShip3D = (() => {
   function drawShip3D(ctx, opts) {
     const {
       x, y, vy = 0, shipForm = 1, armorTier = 0, aimAngle = 0, hasAimTarget = false,
-      skinId = 'cyan', customColors = null, hyperActive = false, charge = 0,
-      beamMode = 'mega', isWingman = false, time = 0
+      skinId = 'cyan', customColors = null, hyperActive = false, overdriveActive = false,
+      charge = 0, beamMode = 'mega', isWingman = false, shipClass = 'r90', time = 0
     } = opts;
 
     const preset = PRESET_SKINS[skinId] || PRESET_SKINS.cyan;
@@ -197,8 +226,12 @@ window.RTypeShip3D = (() => {
       accentHex = '#38f2ff';
     }
     if (hyperActive) accentHex = '#f97316';
+    if (overdriveActive && !isWingman) {
+      accentHex = '#fde047';
+      stripeHex = '#f97316';
+    }
 
-    const mesh = getMesh(shipForm, armorTier, isWingman);
+    const mesh = getMesh(shipForm, armorTier, isWingman, shipClass);
     const rollX = Math.max(-0.58, Math.min(0.58, (vy / 280) * 0.52)) + Math.sin(time * 2.2 + (isWingman ? 2 : 0)) * 0.08;
     const pitchY = 0.14;
     const fov = 260;

@@ -14,6 +14,7 @@
   const menuOverlay = document.getElementById('menu-overlay');
   const menuHighscore = document.getElementById('menu-highscore');
   const forceCards = document.querySelectorAll('.force-card');
+  const shipCards = document.querySelectorAll('.ship-card');
   const modeButtons = document.querySelectorAll('.mode-btn');
   const btnStart = document.getElementById('btn-start');
   const btnStartBot = document.getElementById('btn-start-bot');
@@ -21,7 +22,16 @@
   const btnContinueSaved = document.getElementById('btn-continue-saved');
   const btnOpenColors = document.getElementById('btn-open-colors');
   const btnMusicDialog = document.getElementById('btn-music-dialog');
+  const btnOpenHall = document.getElementById('btn-open-hall');
   const btnHelp = document.getElementById('btn-help');
+  const hallDialog = document.getElementById('hall-dialog');
+  const menuHallList = document.getElementById('menu-hall-list');
+  const menuAchBadges = document.getElementById('menu-ach-badges');
+  const endKills = document.getElementById('end-kills');
+  const endCombo = document.getElementById('end-combo');
+  const endDamage = document.getElementById('end-damage');
+  const endHallList = document.getElementById('end-hall-list');
+  const endAchBadges = document.getElementById('end-ach-badges');
 
   const hudScore = document.getElementById('hud-score');
   const hudLives = document.getElementById('hud-lives');
@@ -31,6 +41,8 @@
   const hudForce = document.getElementById('hud-force');
   const hudWeapon = document.getElementById('hud-weapon');
   const hudSpeed = document.getElementById('hud-speed');
+  const hudBits = document.getElementById('hud-bits');
+  const hudOverdrive = document.getElementById('hud-overdrive');
   const hudMissiles = document.getElementById('hud-missiles');
   const hudForceState = document.getElementById('hud-force-state');
 
@@ -141,6 +153,19 @@
   // Estado Global
   let state = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover' | 'victory'
   let selectedForce = 'round';
+  let selectedShip = 'r90'; // 'r90' | 'shadow' | 'titan'
+  const SHIP_CLASSES = {
+    r90:    { name: 'R-90 RAGNAROK', speedMult: 1.0,  dmgMult: 1.0,  fireRateMult: 1.0,  startArmor: 0, startShield: 1, startBits: 0 },
+    shadow: { name: 'R-99 SHADOW',   speedMult: 1.22, dmgMult: 0.96, fireRateMult: 1.14, startArmor: 0, startShield: 1, startBits: 0 },
+    titan:  { name: 'R-100 TITAN',   speedMult: 0.92, dmgMult: 1.16, fireRateMult: 0.96, startArmor: 1, startShield: 2, startBits: 1 }
+  };
+  let bitsCount = 0; // Até 2 Bits Orbitais Clássicos (bloqueiam tiros + atiram lasers!)
+  let comboCount = 0;
+  let comboTimer = 0;
+  let maxCombo = 0;
+  let overdriveMeter = 0; // 0..100
+  let overdriveTimer = 0; // >0: modo Overdrive ativo (invulnerável + cadência turbo!)
+  let runStats = { kills: 0, bosses: 0, subbosses: 0, damageDealt: 0, overdrives: 0, invaders: 0 };
   let gameMode = 'endless'; // 'normal' | 'endless' | 'advanced'
   let stageIndex = 0;
   let score = 0;
@@ -171,10 +196,18 @@
   let obstacles = [];
   let obstacleTimer = 4.2;
   let subbossSpawned = false;
+  let invaderSpawned = false;
   let lightFlashes = [];
   let dayNightTime = 0; // Ciclo contínuo Dia <-> Noite
   let currentElement = 'none'; // 'none' | 'fire' | 'ice'
   let elementTimer = 14;
+  // Eventos de Clima Espacial (Chuva de Meteoros, Tempestade Solar EMP, Poço Gravitacional)
+  let spaceEvent = { type: 'none', timer: 16, activeTimer: 0, gx: W * 0.62, gy: H * 0.5, meteorCd: 0 };
+  // Fase Bônus de Hiperespaço (a cada 3 fases)
+  let isBonusStage = false;
+  let bonusTimer = 0;
+  let bonusDropCd = 0;
+  let bonusReturnStage = 0;
   let currentAimAngle = 0;
   let currentAimTarget = null;
 
@@ -265,13 +298,13 @@
     return Math.max(1.0, rawPower);
   }
 
-  // Escala a resistência dos inimigos em curva sub-linear ao poder das suas armas:
-  // Upgrades continuam deixando você mais forte, mas inimigos e chefes resistem na proporção ideal!
+  // Escala a resistência dos inimigos em curva sub-linear equilibrada ao poder das suas armas:
+  // Upgrades deixam você mais forte e o jogo continua sempre vencível (manual ou Modo Bot)!
   function scaleEnemyHp(baseHp, tier = 'medium') {
     const pwr = getPlayerPowerIndex();
-    const expMap = { small: 0.52, medium: 0.68, heavy: 0.76, subboss: 0.80, boss: 0.84 };
-    const exp = expMap[tier] || 0.68;
-    const stageMult = 1 + stageIndex * 0.12;
+    const expMap = { small: 0.45, medium: 0.60, heavy: 0.68, subboss: 0.72, boss: 0.76 };
+    const exp = expMap[tier] || 0.60;
+    const stageMult = 1 + stageIndex * 0.06;
     return Math.max(6, Math.round(baseHp * Math.pow(pwr, exp) * stageMult));
   }
 
@@ -288,13 +321,13 @@
     const w = 52 + Math.floor(Math.random() * 26);
 
     if (roll < 0.18) {
-      // 1. TÚNEL / CAVERNA SINUOSA
+      // 1. TÚNEL / CAVERNA SINUOSA (passagem fluida e navegável)
       const segs = 5;
       const segW = 68;
-      const gap = Math.max(122, 160 - stageIndex * 5);
+      const gap = Math.max(142, 178 - stageIndex * 4);
       let centerY = top + playable * (0.35 + Math.random() * 0.3);
       for (let s = 0; s < segs; s++) {
-        centerY += Math.sin(s * 1.15 + stageIndex) * 44;
+        centerY += Math.sin(s * 0.85 + stageIndex) * 32;
         centerY = Math.max(top + gap * 0.55 + 14, Math.min(bot - gap * 0.55 - 14, centerY));
         const topH = Math.max(20, centerY - gap * 0.5 - top);
         const botY = centerY + gap * 0.5;
@@ -322,8 +355,8 @@
       obstacles.push({
         x: W + 40, y: fromTop ? top : bot - 34, w: 42, h: 34,
         fromTop, kind: 'laser_cannon', cannonTimer: Math.random() * 1.4,
-        charging: false, firing: false, beamLen: playable - 34,
-        destructible: true, hp: scaleEnemyHp(90, 'heavy'), hitFlash: 0
+        charging: false, firing: false, beamLen: Math.round((playable - 34) * 0.82),
+        destructible: true, hp: scaleEnemyHp(80, 'heavy'), hitFlash: 0
       });
     } else if (roll < 0.64) {
       // 4. PISTÃO / PRENSA MÓVEL (sobe e desce ritmicamente!)
@@ -431,6 +464,30 @@
     });
     AudioFX.playBossAlert();
     showBanner('⚠️ ALERTA DE SUBCHEFE!', name, true);
+  }
+
+  function spawnSecretInvader() {
+    const hp = scaleEnemyHp(210, 'heavy');
+    enemies.push({
+      type: 'invader',
+      name: 'CAÇADOR SECRETO X-09',
+      x: W + 55,
+      targetX: W - 190,
+      y: H * 0.5,
+      vx: -140,
+      phase: 0,
+      hp,
+      maxHp: hp,
+      escapeTimer: 18,
+      maxEscape: 18,
+      radius: 26,
+      r: 26,
+      color: '#fde047',
+      score: 3000,
+      fireCd: 1.15
+    });
+    AudioFX.playBossAlert();
+    showBanner('⚡ INVASOR ESPACIAL SECRETO!', 'CAÇADOR X-09 • ABATA ANTES QUE FUJA!', true);
   }
 
   function addAtoms(amount) {
@@ -568,6 +625,13 @@
       upgradeCardsGrid.appendChild(btn);
     });
     upgradeDialog.showModal();
+    if (botMode) {
+      setTimeout(() => {
+        if (botMode && state === 'paused' && pendingCards.length > 0 && upgradeDialog.open) {
+          pickUpgradeCard(0);
+        }
+      }, 2200);
+    }
   }
 
   function pickUpgradeCard(idx) {
@@ -580,7 +644,12 @@
     spawnPopup(player.x, player.y - 44, `${c.icon} ${c.title.toUpperCase()}!`, '#fde047');
     const nxt = pendingNextStage;
     pendingCards = [];
-    loadStage(nxt);
+    // A cada 3 fases concluídas, entra na Fase Bônus de Hiperespaço antes da próxima fase!
+    if (nxt > 0 && nxt % 3 === 0) {
+      startBonusStage(nxt);
+    } else {
+      loadStage(nxt);
+    }
   }
 
   let bullets = [];
@@ -621,18 +690,27 @@
   }
 
   function startCampaign(startStage = 0) {
+    const sc = SHIP_CLASSES[selectedShip] || SHIP_CLASSES.r90;
     stageIndex = startStage;
     score = startStage === 0 ? 0 : score;
     stageStartScore = score;
     lives = 3;
-    outerShield = 1;
+    outerShield = sc.startShield;
     shieldIntegrity = 100;
     atoms = 3;
     atomReserve = 0;
     atomLives = 0;
+    bitsCount = sc.startBits;
+    comboCount = 0;
+    comboTimer = 0;
+    maxCombo = 0;
+    overdriveMeter = 0;
+    overdriveTimer = 0;
+    runStats = { kills: 0, bosses: 0, subbosses: 0, damageDealt: 0, overdrives: 0, invaders: 0 };
     perks = { dmgMult: 1, fireRateMult: 1, wingmanTurbo: 0, scoreMult: 1 };
     wingman.active = false;
     player.speedLevel = 2;
+    player.armorTier = sc.startArmor;
     player.hasMissiles = false;
     player.beamMode = 'mega';
     player.charge = 0;
@@ -673,6 +751,9 @@
     obstacles = [];
     obstacleTimer = 3.8;
     subbossSpawned = false;
+    invaderSpawned = false;
+    isBonusStage = false;
+    spaceEvent = { type: 'none', timer: 16, activeTimer: 0, gx: W * 0.62, gy: H * 0.5, meteorCd: 0 };
     lightFlashes = [];
     currentElement = st.theme === 'magma' ? 'fire' : st.theme === 'cryo' ? 'ice' : (idx % 2 === 0 ? 'ice' : 'fire');
     elementTimer = 15;
@@ -702,6 +783,24 @@
     showBanner(`R-90 RAGNAROK 3D • ${FORCE_TYPES[force.type].name} NV${force.podLevel}`, st.name, false);
     AudioFX.startBGM('stage');
     saveGameState(true);
+    updateHUD();
+  }
+
+  function startBonusStage(returnStageIdx) {
+    isBonusStage = true;
+    bonusReturnStage = returnStageIdx;
+    bonusTimer = 13.0;
+    bonusDropCd = 0.35;
+    boss = null;
+    obstacles = [];
+    enemies = [];
+    enemyBullets = [];
+    powerups = [];
+    spaceEvent = { type: 'none', timer: 99, activeTimer: 0, gx: W * 0.62, gy: H * 0.5, meteorCd: 0 };
+    bossBarWrap.hidden = true;
+    player.invuln = 1.5;
+    AudioFX.startBGM('stage');
+    showBanner('⚡ FASE BÔNUS • HIPERESPAÇO', 'COLETE CÁPSULAS, ÁTOMOS E BLINDAGEM!', false);
     updateHUD();
   }
 
@@ -735,6 +834,11 @@
     if (btnBot) {
       btnBot.textContent = botMode ? 'Bot: ON 🤖' : 'Bot: OFF';
       btnBot.classList.toggle('active', botMode);
+    }
+    if (hudBits) hudBits.textContent = `${bitsCount}/2`;
+    if (hudOverdrive) {
+      hudOverdrive.textContent = overdriveTimer > 0 ? `ATIVO ${Math.ceil(overdriveTimer)}s` : (overdriveMeter >= 100 ? 'PRONTO!' : `${Math.floor(overdriveMeter)}%`);
+      hudOverdrive.classList.toggle('overdrive-ready', overdriveMeter >= 100 || overdriveTimer > 0);
     }
 
     const weaponNames = {
@@ -858,10 +962,13 @@
       return;
     }
 
-    player.fireCooldown = 0.14;
+    const sc = SHIP_CLASSES[selectedShip] || SHIP_CLASSES.r90;
+    const odFireMult = overdriveTimer > 0 ? 1.65 : 1.0;
+    player.fireCooldown = 0.14 / (sc.fireRateMult * (perks.fireRateMult || 1) * odFireMult);
     AudioFX.playShot(false, activeWeaponMode, 0);
     const sForm = getShipForm();
-    const baseDmg = Math.round((10 + (sForm - 1) * 2.5) * perks.dmgMult * (1 + (player.armorTier || 0) * 0.15));
+    const odDmgMult = overdriveTimer > 0 ? 1.42 : 1.0;
+    const baseDmg = Math.round((10 + (sForm - 1) * 2.5) * perks.dmgMult * sc.dmgMult * odDmgMult * (1 + (player.armorTier || 0) * 0.15));
 
     // Armas EVOLUEM JUNTO COM A NAVE (1 -> 2 -> 3 -> 4 -> 5 feixes conforme a Forma 3D 1..8!)
     const mainOffsets =
@@ -975,7 +1082,58 @@
       });
     }
 
+    // Bits Orbitais Clássicos (acima e abaixo da nave) disparam lasers sincronizados!
+    if (bitsCount > 0) {
+      const bitOffsets = bitsCount >= 2 ? [-36, 36] : [-36];
+      for (const by of bitOffsets) {
+        bullets.push({
+          x: player.x + 8,
+          y: player.y + by,
+          vx: 780,
+          vy: 0,
+          w: 16,
+          h: 3.5,
+          damage: Math.round(baseDmg * 0.72),
+          pierce: false,
+          color: '#38f2ff',
+          core: '#ffffff'
+        });
+      }
+    }
+
     fireForceWeapon();
+  }
+
+  function activateOverdrive() {
+    if (overdriveMeter < 100 || overdriveTimer > 0 || state !== 'playing') return;
+    overdriveMeter = 0;
+    overdriveTimer = 6.5;
+    player.invuln = Math.max(player.invuln, 6.5);
+    runStats.overdrives++;
+    shockwaves.push({ x: player.x, y: player.y, r: 16, maxR: 280, alpha: 1, color: '#fde047' });
+    addLightFlash(player.x, player.y, 240, '#fde047');
+    AudioFX.playPowerUp();
+    spawnPopup(player.x, player.y - 40, '⚡ OVERDRIVE ATIVADO!', '#fde047');
+    // Limpa projéteis inimigos próximos na explosão de ativação
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+      if (Math.hypot(enemyBullets[i].x - player.x, enemyBullets[i].y - player.y) < 260) {
+        spawnExplosion(enemyBullets[i].x, enemyBullets[i].y, '#fde047', 4);
+        enemyBullets.splice(i, 1);
+      }
+    }
+    updateHUD();
+  }
+
+  function registerEnemyKill(baseScore) {
+    comboCount++;
+    comboTimer = 4.6;
+    if (comboCount > maxCombo) maxCombo = comboCount;
+    runStats.kills++;
+    const comboMult = Math.min(4.0, 1 + Math.floor(comboCount / 4) * 0.25);
+    score += Math.round(baseScore * (perks.scoreMult || 1) * comboMult);
+    if (overdriveTimer <= 0) {
+      overdriveMeter = Math.min(100, overdriveMeter + 7.5);
+    }
   }
 
   function releaseChargedBeam() {
@@ -1222,7 +1380,7 @@
   function spawnPowerupCarrier() {
     const minY = ceilingY() + 60;
     const maxY = floorY() - 60;
-    const pool = ['red', 'blue', 'yellow', 'missile', 'speed', 'armor'];
+    const pool = ['red', 'blue', 'yellow', 'missile', 'speed', 'armor', 'bit'];
     const drop = pool[Math.floor(Math.random() * pool.length)];
     enemies.push({
       type: 'carrier',
@@ -1242,6 +1400,7 @@
     const st = currentStage();
     const advMult = gameMode === 'advanced' ? 1.3 : 1.0;
     const scaledBossHp = scaleEnemyHp(st.boss.hp * 1.15 * advMult, 'boss');
+    const partHp = Math.max(80, Math.round(scaledBossHp * 0.24));
     boss = {
       name: st.boss.name,
       x: W + 110,
@@ -1255,7 +1414,11 @@
       pattern: st.boss.pattern,
       phase: 0,
       fireCd: 1.4,
-      hitFlash: 0
+      hitFlash: 0,
+      parts: [
+        { id: 'top', label: 'CANHÃO SUP', ox: -22, oy: -58, r: 20, hp: partHp, maxHp: partHp, alive: true, fireCd: 1.7, hitFlash: 0 },
+        { id: 'bot', label: 'CANHÃO INF', ox: -22, oy: 58,  r: 20, hp: partHp, maxHp: partHp, alive: true, fireCd: 2.1, hitFlash: 0 }
+      ]
     };
     AudioFX.playBossAlert();
     AudioFX.startBGM('boss');
@@ -1264,7 +1427,9 @@
   }
 
   function damagePlayer() {
-    if (player.invuln > 0) return;
+    if (player.invuln > 0 || overdriveTimer > 0) return;
+    comboCount = 0;
+    comboTimer = 0;
 
     // Dispara Onda Radioativa de contra-ataque se tiver Átomos!
     if (atoms > 0 || atomLives > 0) {
@@ -1273,15 +1438,15 @@
 
     // Proteção Externa absorve o golpe mas enfraquece!
     if (outerShield > 0) {
-      shieldIntegrity -= 65;
+      shieldIntegrity -= 55;
       if (shieldIntegrity <= 0) {
         outerShield = Math.max(0, outerShield - 1);
-        shieldIntegrity = outerShield > 0 ? 80 : 0;
+        shieldIntegrity = outerShield > 0 ? 85 : 0;
         spawnPopup(player.x, player.y - 30, '🛡️ ESCUDO QUEBROU!', '#ff9f1c');
       } else {
         spawnPopup(player.x, player.y - 30, `🛡️ ESCUDO (${Math.round(shieldIntegrity)}%)`, '#38f2ff');
       }
-      player.invuln = 1.25;
+      player.invuln = 1.55;
       AudioFX.playHit();
       if (!prefersReducedMotion) shakeTime = 0.22;
       updateHUD();
@@ -1325,6 +1490,65 @@
     updateHUD();
   }
 
+  const HALL_KEY = 'rtype3_hall_v1';
+  const ACH_KEY = 'rtype3_ach_v1';
+  const ACH_DEFS = {
+    first_boss:       '🏆 Caçador de Chefes',
+    combo_15:         '🔥 Combo 15x+',
+    invader_hunter:   '👑 Caçador Secreto X-09',
+    overdrive_master: '⚡ Mestre Overdrive',
+    stage_5:          '🚀 Veterano Fase 5+',
+    score_25k:        '💎 Elite 25.000+ PTS',
+    bits_max:         '🛸 2 Bits Orbitais'
+  };
+
+  function getHallOfFame() {
+    try { return JSON.parse(localStorage.getItem(HALL_KEY) || '[]'); } catch { return []; }
+  }
+  function getAchievements() {
+    try { return JSON.parse(localStorage.getItem(ACH_KEY) || '[]'); } catch { return []; }
+  }
+  function recordHallAndAchievements() {
+    const sc = SHIP_CLASSES[selectedShip] || SHIP_CLASSES.r90;
+    const hall = getHallOfFame();
+    if (score > 0) {
+      hall.push({
+        score,
+        stage: stageIndex + 1,
+        ship: sc.name,
+        combo: maxCombo,
+        date: new Date().toLocaleDateString('pt-BR')
+      });
+      hall.sort((a, b) => b.score - a.score);
+      localStorage.setItem(HALL_KEY, JSON.stringify(hall.slice(0, 5)));
+    }
+    const achs = new Set(getAchievements());
+    if (runStats.bosses >= 1) achs.add('first_boss');
+    if (maxCombo >= 15) achs.add('combo_15');
+    if (runStats.invaders >= 1) achs.add('invader_hunter');
+    if (runStats.overdrives >= 1) achs.add('overdrive_master');
+    if (stageIndex + 1 >= 5) achs.add('stage_5');
+    if (score >= 25000) achs.add('score_25k');
+    if (bitsCount >= 2) achs.add('bits_max');
+    const arr = Array.from(achs);
+    localStorage.setItem(ACH_KEY, JSON.stringify(arr));
+    return { hall: getHallOfFame(), achs: arr };
+  }
+  function renderHallUI(listEl, badgesEl) {
+    const hall = getHallOfFame();
+    const achs = getAchievements();
+    if (listEl) {
+      listEl.innerHTML = hall.length === 0
+        ? '<li>Nenhuma missão registrada ainda.</li>'
+        : hall.map((h, idx) => `<li>#${idx + 1} • <strong>${Number(h.score).toLocaleString('pt-BR')} pts</strong> • Fase ${String(h.stage).padStart(2, '0')} • ${h.ship} • Combo ${h.combo}x</li>`).join('');
+    }
+    if (badgesEl) {
+      badgesEl.innerHTML = achs.length === 0
+        ? '<span class="ach-badge">Jogue para desbloquear medalhas!</span>'
+        : achs.map((id) => `<span class="ach-badge">${ACH_DEFS[id] || id}</span>`).join('');
+    }
+  }
+
   function triggerEndScreen(victory) {
     state = victory ? 'victory' : 'gameover';
     resetKeys();
@@ -1334,15 +1558,21 @@
       highScore = score;
       localStorage.setItem(HIGHSCORE_KEY, String(highScore));
     }
+    recordHallAndAchievements();
 
-    endTitle.textContent = victory ? 'IMPÉRIO BYDO DERROTADO!' : 'R-90 DESTRUÍDA';
+    const sc = SHIP_CLASSES[selectedShip] || SHIP_CLASSES.r90;
+    endTitle.textContent = victory ? 'IMPÉRIO BYDO DERROTADO!' : `${sc.name} DESTRUÍDA`;
     endCopy.textContent = victory
-      ? 'Parabéns, piloto! Você concluiu todas as 6 fases de R-Type III. Experimente agora o Modo Avançado!'
+      ? 'Parabéns, piloto! Você concluiu a campanha de R-Type III Ultimate!'
       : 'Suas vidas acabaram. Você pode continuar da fase atual ou iniciar uma nova campanha.';
     endScore.textContent = score.toLocaleString('pt-BR');
-    endStage.textContent = `${String(stageIndex + 1).padStart(2, '0')} / 06`;
-    endForce.textContent = FORCE_TYPES[force.type].name;
+    endStage.textContent = gameMode === 'endless' ? `Fase ${String(stageIndex + 1).padStart(2, '0')} (∞)` : `${String(stageIndex + 1).padStart(2, '0')} / 06`;
+    if (endForce) endForce.textContent = FORCE_TYPES[force.type].name;
+    if (endKills) endKills.textContent = `${runStats.kills} / ${runStats.bosses}`;
+    if (endCombo) endCombo.textContent = `${maxCombo}x`;
+    if (endDamage) endDamage.textContent = Math.round(runStats.damageDealt).toLocaleString('pt-BR');
     endHighscore.textContent = highScore.toLocaleString('pt-BR');
+    renderHallUI(endHallList, endAchBadges);
     btnEndContinue.hidden = victory;
 
     if (!endDialog.open) endDialog.showModal();
@@ -1399,68 +1629,193 @@
       updateHUD();
     }
 
+    // Atualiza temporizadores de Combo e Overdrive
+    if (comboTimer > 0) {
+      comboTimer -= dt;
+      if (comboTimer <= 0) comboCount = 0;
+    }
+    if (overdriveTimer > 0) {
+      overdriveTimer = Math.max(0, overdriveTimer - dt);
+    }
+
     // Movimento da R-90 Ragnarok (Manual ou Modo Bot com desvio de obstáculos e tiros!)
+    const scMove = SHIP_CLASSES[selectedShip] || SHIP_CLASSES.r90;
     const speedTable = [195, 265, 340, 420];
-    const spd = speedTable[player.speedLevel - 1] || 265;
+    const spd = (speedTable[player.speedLevel - 1] || 265) * scMove.speedMult;
     let mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     let my = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
 
     if (botMode) {
-      let desiredX = 140;
-      let desiredY = H * 0.5;
+      // IA Tática Avançada do Modo Bot: avalia grade 2D de segurança contra túneis, portas blindadas,
+      // canhões laser, portões laser, pistões, enxames, chefes e projéteis!
+      const topLim = ceilingY() + 24;
+      const botLim = floorY() - 24;
+      const obSpd = boss ? 60 : 145;
+      const xCandidates = [75, 130, 195, 265];
+      const ySteps = 11;
 
-      if (currentAimTarget) {
-        desiredY = currentAimTarget.y;
-      } else if (powerups.length > 0) {
-        desiredY = powerups[0].y;
-        desiredX = Math.min(W * 0.55, Math.max(90, powerups[0].x));
-      }
+      // Alvo prioritário de ataque (canhão laser destrutível > subchefe > chefe > alvo mais próximo)
+      let atkTarget = boss || enemies.find((e) => e.type === 'subboss') || currentAimTarget;
+      const nearCannon = obstacles.find((o) => o.kind === 'laser_cannon' && o.x > player.x - 10 && o.x < W - 40);
+      if (nearCannon && !boss) atkTarget = { x: nearCannon.x + nearCannon.w * 0.5, y: nearCannon.y + nearCannon.h * 0.5 };
 
-      for (const ob of obstacles) {
-        if (ob.x + ob.w > player.x - 24 && ob.x < player.x + 230) {
-          if (ob.fromTop) {
-            desiredY = Math.max(desiredY, ob.y + ob.h + 44);
-          } else if (ob.y + ob.h >= floorY() - 10) {
-            desiredY = Math.min(desiredY, ob.y - 44);
+      let bestX = player.x;
+      let bestY = player.y;
+      let bestScore = Infinity;
+
+      for (const cx of xCandidates) {
+        for (let yi = 0; yi < ySteps; yi++) {
+          const cy = topLim + ((botLim - topLim) * yi) / (ySteps - 1);
+          let danger = 0;
+
+          // 1. Obstáculos (atuais e projetados 0.25s, 0.55s e 0.9s à frente)
+          for (const ob of obstacles) {
+            for (const lookT of [0, 0.25, 0.55, 0.9]) {
+              const ox = ob.x - obSpd * lookT;
+              const oxEnd = ox + ob.w;
+              const nearX = cx + 26 > ox && cx - 26 < oxEnd;
+
+              if (ob.kind === 'laser_gate') {
+                const fTimer = (ob.laserTimer + lookT) % 3.3;
+                const activeSoon = fTimer >= 1.45;
+                if (activeSoon && cx + 32 > ox && cx - 32 < oxEnd) {
+                  danger += lookT === 0 ? 9000 : 3200;
+                }
+                continue;
+              }
+
+              if (ob.kind === 'laser_cannon') {
+                const fTimer = (ob.cannonTimer + lookT) % 3.2;
+                const beamDanger = fTimer >= 1.25;
+                const beamX = ox + ob.w * 0.5;
+                const cyEdge = ob.fromTop ? ob.y + ob.h : ob.y;
+                const bTop = ob.fromTop ? cyEdge : cyEdge - ob.beamLen;
+                const bBot = ob.fromTop ? cyEdge + ob.beamLen : cyEdge;
+                if (beamDanger && Math.abs(cx - beamX) < 38 && cy + 18 > bTop && cy - 18 < bBot) {
+                  danger += lookT === 0 ? 9500 : 3600;
+                }
+              }
+
+              if (ob.kind === 'blast_door') {
+                const fPhase = ob.doorPhase + lookT * (1.7 + stageIndex * 0.08);
+                const fOpen = Math.max(0, Math.min(1, (Math.sin(fPhase) + 1.15) * 0.48));
+                const leafH = Math.max(14, ob.maxH * (1 - fOpen * 0.84));
+                const oy = ob.fromTop ? ob.topEdge : ob.botEdge - leafH;
+                if (nearX && cy + 22 > oy && cy - 22 < oy + leafH) {
+                  danger += lookT === 0 ? 9500 : 3800;
+                }
+                continue;
+              }
+
+              let oy = ob.y;
+              if (ob.kind === 'piston') {
+                const fPhase = ob.pistonPhase + lookT * (2.2 + stageIndex * 0.12);
+                const offset = Math.sin(fPhase) * ob.pistonAmp;
+                oy = ob.fromTop ? ob.baseY + Math.max(0, offset) : ob.baseY - Math.max(0, offset);
+              }
+              if (nearX && cy + 24 > oy && cy - 24 < oy + ob.h) {
+                danger += lookT === 0 ? 9500 : 4200 / (1 + lookT);
+              }
+            }
+          }
+
+          // 2. Projéteis inimigos (posição atual e projeção futura)
+          for (const eb of enemyBullets) {
+            for (const lt of [0.06, 0.22, 0.4]) {
+              const bx = eb.x + eb.vx * lt;
+              const by = eb.y + eb.vy * lt;
+              const d = Math.hypot(cx - bx, cy - by);
+              if (d < 44) danger += (44 - d) * (lt < 0.15 ? 85 : 42);
+            }
+          }
+
+          // 3. Corpos de inimigos e Chefe (evita colisões frontais com kamikazes e cobras!)
+          for (const e of enemies) {
+            const ex = e.x + (e.vx || 0) * 0.22;
+            const ey = e.y + (e.vy || 0) * 0.22;
+            const safeR = (e.radius || e.r || 18) + 38;
+            const d = Math.hypot(cx - ex, cy - ey);
+            if (d < safeR) danger += (safeR - d) * 75;
+          }
+          if (boss) {
+            const dBoss = Math.hypot(cx - boss.x, cy - boss.y);
+            if (dBoss < boss.radius + 75) danger += (boss.radius + 75 - dBoss) * 90;
+          }
+
+          // 4. Recompensas táticas (alinhamento de tiro + coleta segura de power-ups + suavidade)
+          if (atkTarget) {
+            danger += Math.abs(cy - atkTarget.y) * 0.42;
           } else {
-            desiredY = player.y < ob.y + ob.h * 0.5 ? ob.y - 40 : ob.y + ob.h + 40;
+            danger += Math.abs(cy - H * 0.5) * 0.22;
+          }
+          for (const p of powerups) {
+            if (p.x > 40 && p.x < 340) {
+              const dp = Math.hypot(cx - p.x, cy - p.y);
+              if (dp < 140) danger -= (140 - dp) * (p.type === 'armor' ? 1.8 : 1.1);
+            }
+          }
+          danger += Math.abs(cx - 140) * 0.18 + Math.hypot(cx - player.x, cy - player.y) * 0.14;
+
+          if (danger < bestScore) {
+            bestScore = danger;
+            bestX = cx;
+            bestY = cy;
           }
         }
       }
 
-      for (const eb of enemyBullets) {
-        if (eb.x > player.x - 10 && eb.x < player.x + 130 && Math.abs(eb.y - player.y) < 38) {
-          desiredY += player.y >= eb.y ? 68 : -68;
-          break;
-        }
-      }
-
-      desiredY = Math.max(ceilingY() + 26, Math.min(floorY() - 26, desiredY));
-      mx = Math.abs(desiredX - player.x) > 10 ? Math.sign(desiredX - player.x) : 0;
-      my = Math.abs(desiredY - player.y) > 8 ? Math.sign(desiredY - player.y) : 0;
+      const dx = bestX - player.x;
+      const dy = bestY - player.y;
+      mx = Math.abs(dx) > 6 ? Math.max(-1, Math.min(1, dx / 26)) : 0;
+      my = Math.abs(dy) > 5 ? Math.max(-1, Math.min(1, dy / 22)) : 0;
 
       firePrimaryShot();
-      if (force.attached !== 'free' && (enemies.length >= 3 || boss)) {
+      if (force.attached !== 'free' && (enemies.length >= 2 || boss)) {
         toggleForcePod();
+      }
+      // Ativa automaticamente Overdrive quando cheio em perigo, subchefe ou chefão!
+      if (overdriveMeter >= 100 && overdriveTimer <= 0 && (boss || enemies.length >= 4 || outerShield === 0)) {
+        activateOverdrive();
+      }
+      // Ativa automaticamente a Nave Aliada em chefes/subchefes ou aperto se ainda não estiver ativa
+      if (!wingman.active && (boss || enemies.some((e) => e.type === 'subboss') || stageIndex >= 1)) {
+        wingman.active = true;
+        spawnPopup(player.x, player.y - 36, '🛸 NAVE ALIADA BOT ATIVADA!', '#38bdf8');
       }
     }
 
     if (mx && my) {
-      mx *= 0.7071;
-      my *= 0.7071;
+      const mag = Math.hypot(mx, my);
+      if (mag > 1) { mx /= mag; my /= mag; }
     }
-    player.vy = my * spd;
-    player.x = Math.max(30, Math.min(W - 40, player.x + mx * spd * dt));
-    player.y = Math.max(ceilingY() + 16, Math.min(floorY() - 16, player.y + my * spd * dt));
+    const moveSpd = botMode ? spd * 1.15 : spd;
+    player.vy = my * moveSpd;
+    player.x = Math.max(30, Math.min(W - 40, player.x + mx * moveSpd * dt));
+    player.y = Math.max(ceilingY() + 16, Math.min(floorY() - 16, player.y + my * moveSpd * dt));
 
-    // Desgaste progressivo da Proteção Externa (obriga a buscar mais!)
+    // Desgaste progressivo da Proteção Externa (mais justo para manter a jogabilidade equilibrada!)
     if (outerShield > 0) {
-      shieldIntegrity -= (2.4 + Math.min(4, stageIndex * 0.35)) * dt;
+      shieldIntegrity -= (1.45 + Math.min(2.4, stageIndex * 0.2)) * dt;
       if (shieldIntegrity <= 0) {
         outerShield = Math.max(0, outerShield - 1);
         shieldIntegrity = outerShield > 0 ? 80 : 0;
         spawnPopup(player.x, player.y - 32, '🛡️ ESCUDO DISSIPOU!', '#ff9f1c');
         updateHUD();
+      }
+    }
+
+    // Bits Orbitais Clássicos bloqueiam projéteis inimigos (acima e abaixo da nave)!
+    if (bitsCount > 0) {
+      const bitOffsets = bitsCount >= 2 ? [-36, 36] : [-36];
+      for (const by of bitOffsets) {
+        const bx = player.x - 4;
+        const bby = player.y + by + Math.sin(animTime * 6 + by) * 3;
+        for (let i = enemyBullets.length - 1; i >= 0; i--) {
+          if (Math.hypot(enemyBullets[i].x - bx, enemyBullets[i].y - bby) < 17) {
+            spawnExplosion(enemyBullets[i].x, enemyBullets[i].y, '#38f2ff', 5);
+            enemyBullets.splice(i, 1);
+          }
+        }
       }
     }
 
@@ -1586,8 +1941,98 @@
       }
     }
 
+    // Modo Fase Bônus de Hiperespaço (13s de velocidade warp + chuva de cápsulas/recursos!)
+    if (isBonusStage) {
+      scrollX += 460 * dt;
+      bonusTimer -= dt;
+      bonusDropCd -= dt;
+      if (bonusDropCd <= 0) {
+        bonusDropCd = 0.42;
+        const pool = ['armor', 'bit', 'red', 'blue', 'yellow', 'speed'];
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        powerups.push({
+          x: W + 24,
+          y: ceilingY() + 36 + Math.random() * (floorY() - ceilingY() - 72),
+          vx: -230,
+          type: pick,
+          phase: Math.random() * 6
+        });
+        addAtoms(1);
+      }
+      if (bonusTimer <= 0) {
+        isBonusStage = false;
+        spawnPopup(player.x, player.y - 34, '🚀 FIM DO HIPERESPAÇO!', '#38f2ff');
+        loadStage(bonusReturnStage);
+        return;
+      }
+    } else {
+      // Eventos de Clima/Perigo Espacial (Chuva de Meteoros, Tempestade Solar EMP, Poço Gravitacional)
+      if (spaceEvent.activeTimer > 0) {
+        spaceEvent.activeTimer -= dt;
+        if (spaceEvent.type === 'meteor_shower') {
+          spaceEvent.meteorCd -= dt;
+          if (spaceEvent.meteorCd <= 0 && enemies.length < 18) {
+            spaceEvent.meteorCd = 0.55;
+            const mHp = scaleEnemyHp(24, 'small');
+            enemies.push({
+              type: 'meteor',
+              x: W + 28,
+              y: ceilingY() + 26 + Math.random() * (floorY() - ceilingY() - 52),
+              vx: -(310 + Math.random() * 90),
+              vy: (Math.random() - 0.5) * 95,
+              hp: mHp,
+              maxHp: mHp,
+              radius: 16,
+              r: 16,
+              color: '#f97316',
+              score: 160,
+              fireCd: 99
+            });
+          }
+        } else if (spaceEvent.type === 'gravity_well') {
+          const dxG = spaceEvent.gx - player.x;
+          const dyG = spaceEvent.gy - player.y;
+          const dG = Math.hypot(dxG, dyG) || 1;
+          if (dG > 36 && dG < 340) {
+            player.x += (dxG / dG) * 58 * dt;
+            player.y += (dyG / dG) * 58 * dt;
+          }
+          for (const eb of enemyBullets) {
+            const edx = spaceEvent.gx - eb.x;
+            const edy = spaceEvent.gy - eb.y;
+            const ed = Math.hypot(edx, edy) || 1;
+            if (ed < 260) {
+              eb.vx += (edx / ed) * 140 * dt;
+              eb.vy += (edy / ed) * 140 * dt;
+            }
+          }
+        }
+        if (spaceEvent.activeTimer <= 0) {
+          spaceEvent.type = 'none';
+          spaceEvent.timer = 18 + Math.random() * 8;
+        }
+      } else if (!boss && stageClearTimer === 0) {
+        spaceEvent.timer -= dt;
+        if (spaceEvent.timer <= 0) {
+          const evs = ['meteor_shower', 'solar_emp', 'gravity_well'];
+          const chosen = evs[Math.floor(Math.random() * evs.length)];
+          spaceEvent.type = chosen;
+          spaceEvent.activeTimer = 9.0;
+          spaceEvent.meteorCd = 0.2;
+          spaceEvent.gx = W * (0.45 + Math.random() * 0.25);
+          spaceEvent.gy = H * (0.32 + Math.random() * 0.36);
+          const labels = {
+            meteor_shower: '☄️ ALERTA: CHUVA DE METEOROS!',
+            solar_emp: '☀️ TEMPESTADE SOLAR EMP!',
+            gravity_well: '🕳️ POÇO GRAVITACIONAL ATIVO!'
+          };
+          spawnPopup(W * 0.5, 62, labels[chosen], '#fde047');
+        }
+      }
+    }
+
     // Obstáculos onde SOBE e DESCE (antes do Chefe)
-    if (!boss && stageClearTimer === 0) {
+    if (!boss && !isBonusStage && stageClearTimer === 0) {
       obstacleTimer -= dt;
       if (obstacleTimer <= 0) {
         spawnObstaclePattern();
@@ -1607,28 +2052,27 @@
         ob.y = ob.fromTop ? ob.baseY + Math.max(0, offset) : ob.baseY - Math.max(0, offset);
       }
 
-      // Portas Blindadas que Abrem e Fecham suavemente em ciclo!
+      // Portas Blindadas que Abrem e Fecham suavemente em ciclo (com janela justa de passagem!)
       if (ob.kind === 'blast_door') {
-        ob.doorPhase += dt * (1.8 + stageIndex * 0.1);
-        // openRatio: 0 = totalmente fechada, 1 = totalmente aberta (passagem livre!)
-        ob.openRatio = (Math.sin(ob.doorPhase) + 1) * 0.5;
-        const leafH = Math.max(14, ob.maxH * (1 - ob.openRatio * 0.82));
+        ob.doorPhase += dt * (1.7 + stageIndex * 0.08);
+        ob.openRatio = Math.max(0, Math.min(1, (Math.sin(ob.doorPhase) + 1.15) * 0.48));
+        const leafH = Math.max(14, ob.maxH * (1 - ob.openRatio * 0.84));
         ob.h = leafH;
         ob.y = ob.fromTop ? ob.topEdge : ob.botEdge - leafH;
       }
 
-      // Canhão de Laser Fixo: ciclo Espera (1.2s) -> Carregando Mira (0.85s) -> Feixe Letal (0.95s)
+      // Canhão de Laser Fixo: ciclo Espera (1.5s) -> Carregando Mira (0.95s) -> Feixe Letal (0.75s)
       if (ob.kind === 'laser_cannon') {
-        ob.cannonTimer = (ob.cannonTimer + dt) % 3.0;
-        ob.charging = ob.cannonTimer >= 1.2 && ob.cannonTimer < 2.05;
-        ob.firing = ob.cannonTimer >= 2.05;
+        ob.cannonTimer = (ob.cannonTimer + dt) % 3.2;
+        ob.charging = ob.cannonTimer >= 1.5 && ob.cannonTimer < 2.45;
+        ob.firing = ob.cannonTimer >= 2.45;
         // Colisão da R-90 com o feixe de laser contínuo disparado pelo canhão!
         if (ob.firing) {
           const cx = ob.x + ob.w * 0.5;
           const cy = ob.fromTop ? ob.y + ob.h : ob.y;
           const beamTop = ob.fromTop ? cy : cy - ob.beamLen;
           const beamBot = ob.fromTop ? cy + ob.beamLen : cy;
-          if (Math.abs(player.x - cx) < 22 && player.y + 10 > beamTop && player.y - 10 < beamBot) {
+          if (Math.abs(player.x - cx) < 18 && player.y + 10 > beamTop && player.y - 10 < beamBot) {
             damagePlayer();
           }
         }
@@ -1658,8 +2102,9 @@
                 powerups.push({
                   x: ob.x + ob.w / 2,
                   y: ob.y + ob.h / 2,
-                  type: Math.random() < 0.65 ? 'armor' : 'red',
-                  vy: 0
+                  vx: -55,
+                  type: Math.random() < 0.7 ? 'armor' : 'red',
+                  phase: 0
                 });
                 obstacles.splice(i, 1);
                 break;
@@ -1686,8 +2131,14 @@
       if (lightFlashes[i].life <= 0) lightFlashes.splice(i, 1);
     }
 
-    // Progressão da Fase, SUBCHEFE no meio da fase e CHEFÃO no final!
-    if (!boss && stageClearTimer === 0) {
+    // Progressão da Fase, INVASOR SECRETO, SUBCHEFE no meio da fase e CHEFÃO no final!
+    if (!boss && !isBonusStage && stageClearTimer === 0) {
+      if (!invaderSpawned && stageTimer >= st.duration * 0.26) {
+        invaderSpawned = true;
+        if (Math.random() < 0.45 || stageIndex === 1) {
+          spawnSecretInvader();
+        }
+      }
       if (!subbossSpawned && stageTimer >= st.duration * 0.48) {
         subbossSpawned = true;
         spawnMidBoss();
@@ -1696,14 +2147,14 @@
         spawnStageBoss();
       } else {
         spawnTimer -= dt;
-        if (spawnTimer <= 0) {
+        if (spawnTimer <= 0 && enemies.length < 15) {
           spawnEnemyWave();
-          spawnTimer = Math.max(0.52, 1.32 - stageIndex * 0.11);
+          spawnTimer = Math.max(0.85, 1.55 - stageIndex * 0.09);
         }
         carrierTimer -= dt;
         if (carrierTimer <= 0) {
           spawnPowerupCarrier();
-          carrierTimer = 11.0;
+          carrierTimer = 9.0;
         }
       }
     }
@@ -1795,6 +2246,21 @@
           }
           prevX = s.x; prevY = s.y;
         }
+      } else if (e.type === 'invader') {
+        e.phase += dt * 3.1;
+        e.escapeTimer = (e.escapeTimer ?? 18) - dt;
+        if (e.escapeTimer <= 0) {
+          e.x += 420 * dt;
+          if (e.x > W + 90) {
+            spawnPopup(W - 140, e.y, '💨 INVASOR FUGIU!', '#94a3b8');
+            enemies.splice(i, 1);
+            continue;
+          }
+        } else {
+          if (e.x > e.targetX) e.x -= 130 * dt;
+          else e.x = e.targetX + Math.sin(e.phase * 1.4) * 55;
+          e.y = H * 0.5 + Math.sin(e.phase * 2.1) * (H * 0.3);
+        }
       } else if (e.type === 'subboss') {
         e.phase += dt * (1 + rage * 0.65);
         if (e.x > e.targetX) e.x -= 95 * dt;
@@ -1881,6 +2347,7 @@
         const b = bullets[j];
         if (Math.abs(b.x - e.x) < e.radius + b.w / 2 && Math.abs(b.y - e.y) < e.radius + b.h / 2) {
           e.hp -= b.damage;
+          runStats.damageDealt += b.damage;
           AudioFX.playHit();
           spawnExplosion(b.x, b.y, b.color, 4);
           if (!b.pierce) bullets.splice(j, 1);
@@ -1888,7 +2355,8 @@
       }
 
       if (e.hp <= 0) {
-        score += Math.round(e.score * (perks.scoreMult || 1));
+        registerEnemyKill(e.score);
+        if (e.type === 'subboss') runStats.subbosses++;
         AudioFX.playExplosion(e.type === 'heavy' || e.type === 'subboss' || e.type === 'snake');
         spawnExplosion(e.x, e.y, e.color, e.type === 'subboss' ? 42 : e.type === 'heavy' ? 26 : 14);
         if (e.type === 'snake' && e.segments) {
@@ -1904,7 +2372,16 @@
             });
           }
         }
-        if (e.type === 'subboss') {
+        if (e.type === 'invader') {
+          runStats.invaders++;
+          lives = Math.min(9, lives + 1);
+          addAtoms(3);
+          overdriveMeter = Math.min(100, overdriveMeter + 50);
+          addLightFlash(e.x, e.y, 210, '#fde047');
+          spawnPopup(e.x, e.y - 26, '👑 INVASOR ABATIDO! +1 VIDA +3⚛️ +50% OD', '#fde047');
+          powerups.push({ x: e.x, y: e.y - 12, vx: -50, type: 'armor', phase: 0 });
+          powerups.push({ x: e.x + 18, y: e.y + 12, vx: -50, type: 'bit', phase: 0 });
+        } else if (e.type === 'subboss') {
           addLightFlash(e.x, e.y, 180, '#fde047');
           spawnPopup(e.x, e.y - 24, '🏆 SUBCHEFE DESTRUÍDO!', '#fde047');
           powerups.push({ x: e.x, y: e.y - 12, vx: -50, type: 'armor', phase: 0 });
@@ -1961,10 +2438,52 @@
         }
       }
 
+      // Partes Destrutíveis Laterais do Chefão (atiram e podem ser destruídas para enfraquecer o chefe!)
+      let aliveParts = 0;
+      if (boss.parts) {
+        for (const part of boss.parts) {
+          if (!part.alive) continue;
+          aliveParts++;
+          if (part.hitFlash > 0) part.hitFlash = Math.max(0, part.hitFlash - dt);
+          const px = boss.x + part.ox;
+          const py = boss.y + part.oy;
+          part.fireCd -= dt * (1 + bossRage * 0.6);
+          if (part.fireCd <= 0 && boss.x <= boss.targetX + 10) {
+            const ang = Math.atan2(player.y - py, player.x - px);
+            const spdP = 285 + stageIndex * 16;
+            enemyBullets.push({ x: px - 10, y: py, vx: Math.cos(ang) * spdP, vy: Math.sin(ang) * spdP, r: 5.5, color: '#fde047' });
+            part.fireCd = Math.max(1.1, 2.2 - stageIndex * 0.08);
+          }
+          for (let j = bullets.length - 1; j >= 0; j--) {
+            const b = bullets[j];
+            if (Math.hypot(b.x - px, b.y - py) < part.r + b.w * 0.4) {
+              part.hp -= b.damage;
+              boss.hp = Math.max(1, boss.hp - Math.round(b.damage * 0.25));
+              runStats.damageDealt += b.damage;
+              part.hitFlash = 0.09;
+              AudioFX.playHit();
+              spawnExplosion(b.x, b.y, '#fde047', 4);
+              if (!b.pierce) bullets.splice(j, 1);
+              if (part.hp <= 0) {
+                part.alive = false;
+                registerEnemyKill(1200);
+                AudioFX.playExplosion(true);
+                spawnExplosion(px, py, '#fde047', 34);
+                addLightFlash(px, py, 160, '#fde047');
+                spawnPopup(px, py - 18, `💥 ${part.label} DESTRUÍDO!`, '#fde047');
+                powerups.push({ x: px, y: py, vx: -55, type: part.id === 'top' ? 'armor' : 'bit', phase: 0 });
+                break;
+              }
+            }
+          }
+        }
+      }
+
       boss.fireCd -= dt * (1.25 + bossRage * 0.95);
       if (boss.fireCd <= 0 && boss.x <= boss.targetX + 10) {
         const advExtra = (gameMode === 'advanced' ? 2 : 0) + Math.floor(bossRage * 5);
-        const count = (boss.pattern === 'emperor_all' ? 8 : 6) + advExtra;
+        const partReduction = boss.parts ? (2 - aliveParts) : 0;
+        const count = Math.max(4, (boss.pattern === 'emperor_all' ? 8 : 6) + advExtra - partReduction);
         for (let k = 0; k < count; k++) {
           const spread = ((k / (count - 1)) - 0.5) * (1.25 + bossRage * 0.35);
           const baseAng = Math.atan2(player.y - boss.y, player.x - boss.x);
@@ -1986,6 +2505,7 @@
         const b = bullets[j];
         if (Math.abs(b.x - boss.x) < boss.radius + b.w / 2 && Math.abs(b.y - boss.y) < boss.radius + b.h / 2) {
           boss.hp -= b.damage;
+          runStats.damageDealt += b.damage;
           boss.hitFlash = 0.08;
           AudioFX.playHit();
           spawnExplosion(b.x, b.y, boss.accent, 5);
@@ -2006,7 +2526,8 @@
       }
 
       if (boss.hp <= 0) {
-        score += 2500 + stageIndex * 1000;
+        runStats.bosses++;
+        registerEnemyKill(2500 + stageIndex * 1000);
         AudioFX.playExplosion(true);
         spawnExplosion(boss.x, boss.y, boss.color, 65);
         spawnExplosion(boss.x - 20, boss.y + 15, '#fde047', 40);
@@ -2023,8 +2544,9 @@
     // Atualiza tiros inimigos (Force Pod bloqueia projéteis!)
     for (let i = enemyBullets.length - 1; i >= 0; i--) {
       const eb = enemyBullets[i];
-      eb.x += eb.vx * dt;
-      eb.y += eb.vy * dt;
+      const empMult = spaceEvent.type === 'solar_emp' ? 1.18 : 1.0;
+      eb.x += eb.vx * empMult * dt;
+      eb.y += eb.vy * empMult * dt;
 
       // Escudo indestrutível do Force Pod bloqueia projéteis inimigos
       if (Math.hypot(eb.x - force.x, eb.y - force.y) < 20 + eb.r) {
@@ -2071,6 +2593,14 @@
           const armorNames = ['', 'TITÂNIO', 'AÇO PLASMA', 'CARBONO QUÂNTICO', 'AEGIS DOURADO'];
           label = `🛡️ REVESTIMENTO ${armorNames[player.armorTier]}!`;
           addLightFlash(player.x, player.y, 130, '#fde047');
+        } else if (p.type === 'bit') {
+          if (bitsCount < 2) {
+            bitsCount++;
+            label = `🛸 BIT ORBITAL ${bitsCount}/2 ATIVO!`;
+          } else {
+            overdriveMeter = Math.min(100, overdriveMeter + 35);
+            label = '⚡ BIT OVERCHARGE (+35% OD)';
+          }
         } else if (p.type === 'speed') {
           player.speedLevel = Math.min(4, player.speedLevel + 1);
           label = `VELOCIDADE ${player.speedLevel}`;
@@ -2122,6 +2652,48 @@
       element: currentElement
     });
     Renderer.drawObstacles?.(ctx, obstacles, currentStage(), animTime);
+
+    // Efeitos visuais de Eventos de Clima Espacial & Fase Bônus Hiperespaço
+    if (isBonusStage) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 242, 255, 0.35)';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 14; k++) {
+        const yw = ((k * 41 + animTime * 60) % (H - 40)) + 20;
+        const xw = W - ((animTime * 900 + k * 170) % (W + 180));
+        ctx.beginPath();
+        ctx.moveTo(xw, yw);
+        ctx.lineTo(xw + 85, yw);
+        ctx.stroke();
+      }
+      ctx.font = '800 15px "Cascadia Code", Consolas, monospace';
+      ctx.fillStyle = '#fde047';
+      ctx.textAlign = 'center';
+      ctx.fillText(`⚡ HIPERESPAÇO BÔNUS • ${Math.ceil(bonusTimer)}s`, W * 0.5, 26);
+      ctx.restore();
+    } else if (spaceEvent.activeTimer > 0) {
+      ctx.save();
+      if (spaceEvent.type === 'solar_emp') {
+        ctx.fillStyle = `rgba(251, 191, 36, ${(0.08 + Math.sin(animTime * 9) * 0.05).toFixed(3)})`;
+        ctx.fillRect(0, 0, W, H);
+      } else if (spaceEvent.type === 'gravity_well') {
+        const gx = spaceEvent.gx, gy = spaceEvent.gy;
+        for (let r = 1; r <= 3; r++) {
+          ctx.strokeStyle = r === 1 ? '#e879f9' : '#a855f7';
+          ctx.globalAlpha = 0.55 - r * 0.14;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(gx, gy, 24 * r + Math.sin(animTime * 6 + r) * 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = '#090214';
+        ctx.beginPath();
+        ctx.arc(gx, gy, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Flashes de luz dinâmicos (cores vivas e realismo de iluminação sem shadowBlur!)
     for (let i = 0; i < lightFlashes.length; i++) {
@@ -2232,6 +2804,39 @@
       }
     }
 
+    // Bits Orbitais Clássicos + Aura Dourada de Overdrive
+    if (state !== 'gameover') {
+      if (overdriveTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, 40 + Math.sin(animTime * 18) * 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (bitsCount > 0) {
+        const bitOffsets = bitsCount >= 2 ? [-36, 36] : [-36];
+        for (const by of bitOffsets) {
+          const bx = player.x - 4;
+          const bby = player.y + by + Math.sin(animTime * 6 + by) * 3;
+          ctx.save();
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = '#38f2ff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(bx, bby, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.arc(bx + 2, bby, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
     if (state !== 'gameover' && (player.invuln <= 0 || Math.floor(player.invuln * 12) % 2 === 0)) {
       Renderer.drawPlayerR90(ctx, player, animTime, {
         render3D,
@@ -2240,8 +2845,20 @@
         aimAngle: currentAimAngle,
         hasAimTarget: Boolean(currentAimTarget),
         skinId: selectedSkin,
-        customColors
+        customColors,
+        shipClass: selectedShip,
+        overdriveActive: overdriveTimer > 0
       });
+    }
+
+    // Indicador de Combo ativo no canto superior esquerdo do palco
+    if (comboCount >= 3 && state === 'playing') {
+      const mult = Math.min(4.0, 1 + Math.floor(comboCount / 4) * 0.25).toFixed(2);
+      ctx.save();
+      ctx.font = '800 14px "Cascadia Code", Consolas, monospace';
+      ctx.fillStyle = overdriveTimer > 0 ? '#fde047' : '#38f2ff';
+      ctx.fillText(`COMBO ${comboCount}x  (${mult}x PTS)`, 14, 24);
+      ctx.restore();
     }
 
     for (const pt of particles) {
@@ -2266,6 +2883,15 @@
   }
 
   // Eventos de Menu e Controles
+  shipCards.forEach((card) => {
+    card.addEventListener('click', () => {
+      selectedShip = card.dataset.ship;
+      shipCards.forEach((c) => c.classList.toggle('active', c === card));
+      const sc = SHIP_CLASSES[selectedShip] || SHIP_CLASSES.r90;
+      if (btnStart) btnStart.textContent = `Lançar ${sc.name}`;
+    });
+  });
+
   forceCards.forEach((card) => {
     card.addEventListener('click', () => {
       selectedForce = card.dataset.force;
@@ -2289,6 +2915,11 @@
     btnBot.blur();
   });
   btnContinueSaved?.addEventListener('click', () => { botMode = false; resumeSavedGame(); });
+  btnOpenHall?.addEventListener('click', () => {
+    renderHallUI(menuHallList, menuAchBadges);
+    hallDialog?.showModal();
+  });
+
   btnHelp.addEventListener('click', () => helpDialog.showModal());
 
   btnToggleHud?.addEventListener('click', () => {
@@ -2480,6 +3111,7 @@
       return;
     }
     if (e.key === 'F3') { e.preventDefault(); toggleWingman(); return; }
+    if (e.key === 'e' || e.key === 'E') { e.preventDefault(); activateOverdrive(); return; }
     if (e.key === 'F4') { e.preventDefault(); cycleWeaponMode(); return; }
 
     if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); keys.up = true; }

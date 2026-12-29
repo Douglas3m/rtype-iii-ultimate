@@ -239,6 +239,8 @@ window.RTypeRenderer = (() => {
         skinId: visualOpts.skinId || 'cyan',
         customColors: visualOpts.customColors || null,
         hyperActive: player.hyperTimer > 0,
+        overdriveActive: Boolean(visualOpts.overdriveActive),
+        shipClass: visualOpts.shipClass || 'r90',
         charge: player.charge || 0,
         beamMode: player.beamMode || 'mega',
         isWingman: false,
@@ -614,6 +616,83 @@ window.RTypeRenderer = (() => {
       return;
     }
 
+    // Meteoro Espacial Flamejante (evento Chuva de Meteoros)
+    if (e.type === 'meteor') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(time * 3.5);
+      const r = e.r || 16;
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath();
+      ctx.moveTo(r * 0.5, -r * 0.7);
+      ctx.lineTo(r * 2.1, 0);
+      ctx.lineTo(r * 0.5, r * 0.7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#57534e';
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 7) * Math.PI * 2;
+        const rr = r * (k % 2 === 0 ? 1.0 : 0.76);
+        if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    // Invasor Espacial Secreto (Caçador X-09 Dourado com barra de fuga!)
+    if (e.type === 'invader') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const r = e.r || 26;
+      // Aura dourada pulsante
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 6 + Math.sin(time * 12) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      // Nave stealth dourada/violeta
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#1e1b4b';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.25, 0);
+      ctx.lineTo(r * 0.25, -r * 0.95);
+      ctx.lineTo(r * 0.95, -r * 0.45);
+      ctx.lineTo(r * 0.55, 0);
+      ctx.lineTo(r * 0.95, r * 0.45);
+      ctx.lineTo(r * 0.25, r * 0.95);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Núcleo brilhante
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(-4, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Barra de Vida + Tempo restante antes da fuga
+      const bw = 58;
+      const hpPct = Math.max(0, Math.min(1, e.hp / (e.maxHp || 1)));
+      ctx.fillStyle = 'rgba(0,0,0,0.68)';
+      ctx.fillRect(e.x - bw / 2, e.y - (e.r || 26) - 16, bw, 5);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(e.x - bw / 2, e.y - (e.r || 26) - 16, bw * hpPct, 5);
+      if (e.escapeTimer > 0) {
+        const escPct = Math.max(0, Math.min(1, e.escapeTimer / (e.maxEscape || 18)));
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(e.x - bw / 2, e.y - (e.r || 26) - 9, bw * escPct, 3);
+      }
+      return;
+    }
+
     // Subchefe (Mid-Boss) com casco reforçado e barra de vida flutuante
     if (e.type === 'subboss') {
       if (render3D && window.RTypeEnemies3D) {
@@ -774,6 +853,49 @@ window.RTypeRenderer = (() => {
     ctx.restore();
   }
 
+  function drawBossParts(ctx, boss, time) {
+    if (!boss.parts || boss.parts.length === 0) return;
+    for (const part of boss.parts) {
+      if (!part.alive) continue;
+      const px = boss.x + part.ox;
+      const py = boss.y + part.oy;
+      ctx.save();
+      // Haste metálica ligando o módulo ao núcleo do chefe
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(boss.x, boss.y);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+
+      // Torre lateral destrutível
+      ctx.fillStyle = part.hitFlash > 0 ? '#ffffff' : '#1e293b';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, part.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Cano canhão apontando para esquerda
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(px - part.r - 8, py - 4, 12, 8);
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(px, py, 5 + Math.sin(time * 10) * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Mini barra de vida da parte destrutível
+      const bw = 36;
+      const pct = Math.max(0, Math.min(1, part.hp / Math.max(1, part.maxHp)));
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillRect(px - bw / 2, py - part.r - 9, bw, 4);
+      ctx.fillStyle = pct < 0.35 ? '#ff3b6b' : '#fde047';
+      ctx.fillRect(px - bw / 2, py - part.r - 9, bw * pct, 4);
+      ctx.restore();
+    }
+  }
+
   function drawBoss(ctx, boss, time, render3D = false) {
     // Aura incandescente de Fúria Progressiva do Chefão conforme se aproxima da morte!
     if (boss.maxHp && boss.hp < boss.maxHp * 0.6) {
@@ -789,6 +911,7 @@ window.RTypeRenderer = (() => {
     }
     if (render3D && window.RTypeEnemies3D) {
       window.RTypeEnemies3D.drawBoss3D(ctx, boss, time);
+      drawBossParts(ctx, boss, time);
       return;
     }
     ctx.save();

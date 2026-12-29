@@ -131,6 +131,8 @@
       </div>
       <div class="meta-group">
         <span class="meta-pill">SPD: <strong id="hud-speed">2</strong></span>
+        <span class="meta-pill">BITS: <strong id="hud-bits">0/2</strong></span>
+        <span class="meta-pill">OVERDRIVE [E]: <strong id="hud-overdrive">0%</strong></span>
         <span class="meta-pill">MÍSSEIS: <strong id="hud-missiles">OFF</strong></span>
         <span class="meta-pill">FORCE: <strong id="hud-force-state">ACOPLADO</strong></span>
       </div>
@@ -142,6 +144,21 @@
         <p class="menu-eyebrow">R-90 RAGNAROK • ULTIMATE 3D EDITION • FASES INFINITAS ∞</p>
         <h1 class="menu-title">R-TYPE <span>III</span></h1>
         <p class="menu-subtitle">THE THIRD LIGHTNING • 3D + BOT ALIADA + ARSENAL EXPANDIDO</p>
+
+        <div class="ship-selector" role="radiogroup" aria-label="Escolha sua Nave 3D">
+          <button type="button" class="ship-card active" data-ship="r90">
+            <strong>✈️ R-90 RAGNAROK</strong>
+            <small>Equilibrada • Versátil em todas as fases</small>
+          </button>
+          <button type="button" class="ship-card" data-ship="shadow">
+            <strong>⚡ R-99 SHADOW</strong>
+            <small>+22% Velocidade • +12% Cadência Stealth</small>
+          </button>
+          <button type="button" class="ship-card" data-ship="titan">
+            <strong>🛡️ R-100 TITAN</strong>
+            <small>Blindagem +1 • 1 Bit Inicial • +15% Dano</small>
+          </button>
+        </div>
 
         <div class="force-selector" role="radiogroup" aria-label="Escolha seu Force Pod">
           <button type="button" class="force-card active" data-force="round">
@@ -182,6 +199,9 @@
           </button>
           <button type="button" class="btn-secondary" id="btn-music-dialog">
             🔊 Som 300%
+          </button>
+          <button type="button" class="btn-secondary" id="btn-open-hall">
+            🏆 Ranking
           </button>
           <button type="button" class="btn-secondary" id="btn-help">
             Controles
@@ -307,18 +327,47 @@
         <dd id="end-stage">01</dd>
       </div>
       <div class="stat-box">
-        <dt>Force Pod</dt>
-        <dd id="end-force">ROUND</dd>
+        <dt>Abates / Chefes</dt>
+        <dd id="end-kills">0 / 0</dd>
+      </div>
+      <div class="stat-box">
+        <dt>Maior Combo</dt>
+        <dd id="end-combo">0x</dd>
+      </div>
+      <div class="stat-box">
+        <dt>Dano Causado</dt>
+        <dd id="end-damage">0</dd>
       </div>
       <div class="stat-box">
         <dt>Recorde</dt>
         <dd id="end-highscore">0</dd>
       </div>
     </dl>
+    <div class="hall-panel">
+      <h3>🏆 HALL DA FAMA (TOP 5)</h3>
+      <ol class="hall-list" id="end-hall-list"></ol>
+      <div class="ach-badges" id="end-ach-badges"></div>
+    </div>
     <form method="dialog" class="dialog-actions">
       <button type="submit" value="continue" class="btn-primary" id="btn-end-continue" autofocus>Continuar Fase</button>
       <button type="submit" value="restart" class="btn-secondary">Nova Campanha</button>
       <button type="submit" value="menu" class="btn-ghost">Menu Inicial</button>
+    </form>
+  </dialog>
+
+  <!-- Diálogo: Hall da Fama & Conquistas -->
+  <dialog id="hall-dialog" class="arcade-dialog" aria-labelledby="hall-title" closedby="any">
+    <h1 id="hall-title">🏆 Hall da Fama &amp; Conquistas</h1>
+    <div class="hall-panel">
+      <h3>TOP 5 MISSÕES</h3>
+      <ol class="hall-list" id="menu-hall-list"></ol>
+    </div>
+    <div class="hall-panel">
+      <h3>🎖️ MEDALHAS DESBLOQUEADAS</h3>
+      <div class="ach-badges" id="menu-ach-badges"></div>
+    </div>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="close" class="btn-primary" autofocus>Fechar</button>
     </form>
   </dialog>
 </body>
