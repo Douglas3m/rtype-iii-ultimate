@@ -62,9 +62,9 @@ jobs:
           # Force landscape fullscreen in AndroidManifest.xml
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/' "$MANIFEST"
-          # Copy official game icon to mipmap resources
-          for d in android/app/src/main/res/mipmap-*; do
-            if [ -d "$d" ]; then
+          # Copy official game icon to mipmap density folders (skip anydpi-v26 which uses XML)
+          for d in android/app/src/main/res/mipmap-*dpi; do
+            if [ -d "$d" ] && [[ "$d" != *"anydpi"* ]]; then
               cp build/icon.png "$d/ic_launcher.png" || true
               cp build/icon.png "$d/ic_launcher_round.png" || true
               cp build/icon.png "$d/ic_launcher_foreground.png" || true
