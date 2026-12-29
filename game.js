@@ -1458,7 +1458,7 @@
     updateHUD();
   }
 
-  function damagePlayer() {
+  function damagePlayer(instantObstacleKill = false) {
     if (player.invuln > 0 || overdriveTimer > 0) return;
     comboCount = 0;
     comboTimer = 0;
@@ -1468,33 +1468,39 @@
       emitRadioactiveWave();
     }
 
-    // Proteção Externa absorve o golpe mas enfraquece!
-    if (outerShield > 0) {
-      shieldIntegrity -= 55;
-      if (shieldIntegrity <= 0) {
-        outerShield = Math.max(0, outerShield - 1);
-        shieldIntegrity = outerShield > 0 ? 85 : 0;
-        spawnPopup(player.x, player.y - 30, '🛡️ ESCUDO QUEBROU!', '#ff9f1c');
-      } else {
-        spawnPopup(player.x, player.y - 30, `🛡️ ESCUDO (${Math.round(shieldIntegrity)}%)`, '#38f2ff');
+    // Obstáculos sólidos (paredes, túneis, portas, pistões) tiram 1 vida direto!
+    // Todo o resto (tiros, lasers, inimigos, chefes) desgasta primeiro o Escudo e depois a barra de casco (5-7 pts).
+    if (!instantObstacleKill) {
+      // Proteção Externa absorve o golpe mas enfraquece!
+      if (outerShield > 0) {
+        shieldIntegrity -= 55;
+        if (shieldIntegrity <= 0) {
+          outerShield = Math.max(0, outerShield - 1);
+          shieldIntegrity = outerShield > 0 ? 85 : 0;
+          spawnPopup(player.x, player.y - 30, '🛡️ ESCUDO QUEBROU!', '#ff9f1c');
+        } else {
+          spawnPopup(player.x, player.y - 30, `🛡️ ESCUDO (${Math.round(shieldIntegrity)}%)`, '#38f2ff');
+        }
+        player.invuln = 1.55;
+        AudioFX.playHit();
+        if (!prefersReducedMotion) shakeTime = 0.22;
+        updateHUD();
+        return;
       }
-      player.invuln = 1.55;
-      AudioFX.playHit();
-      if (!prefersReducedMotion) shakeTime = 0.22;
-      updateHUD();
-      return;
-    }
 
-    // Cada vida possui barra de resistência (5 a 7 pontos de casco antes de perder a vida!)
-    if (lifeHp > 1) {
-      lifeHp--;
-      player.invuln = 1.35;
-      AudioFX.playHit();
-      spawnExplosion(player.x, player.y, '#fb923c', 16);
-      if (!prefersReducedMotion) shakeTime = 0.24;
-      spawnPopup(player.x, player.y - 30, `❤️ CASCO ${lifeHp}/${maxLifeHp}`, lifeHp <= 2 ? '#ff3b6b' : '#facc15');
-      updateHUD();
-      return;
+      // Cada vida possui barra de resistência (5 a 7 pontos de casco antes de perder a vida!)
+      if (lifeHp > 1) {
+        lifeHp--;
+        player.invuln = 1.35;
+        AudioFX.playHit();
+        spawnExplosion(player.x, player.y, '#fb923c', 16);
+        if (!prefersReducedMotion) shakeTime = 0.24;
+        spawnPopup(player.x, player.y - 30, `❤️ CASCO ${lifeHp}/${maxLifeHp}`, lifeHp <= 2 ? '#ff3b6b' : '#facc15');
+        updateHUD();
+        return;
+      }
+    } else {
+      spawnPopup(player.x, player.y - 34, '💥 COLISÃO EM OBSTÁCULO! -1 VIDA', '#ff3b6b');
     }
 
     AudioFX.playExplosion(true);
@@ -2293,10 +2299,10 @@
       }
       if (!obstacles[i]) continue;
 
-      // Colisão da R-90 com obstáculo sólido ou laser ligado
+      // Colisão da R-90 com obstáculo sólido (tira 1 vida direto!) ou barreira laser (desgasta escudo/casco)
       const isHazardous = ob.kind !== 'laser_gate' || ob.laserOn;
       if (isHazardous && player.x + 15 > ob.x && player.x - 15 < ob.x + ob.w && player.y + 10 > ob.y && player.y - 10 < ob.y + ob.h) {
-        damagePlayer();
+        damagePlayer(ob.kind !== 'laser_gate');
       }
       if (ob.x + ob.w < -80) obstacles.splice(i, 1);
     }
