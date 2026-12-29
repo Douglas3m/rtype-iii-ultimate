@@ -2317,6 +2317,7 @@
     const obScroll = (boss ? 60 : 145) * dt;
     for (let i = obstacles.length - 1; i >= 0; i--) {
       const ob = obstacles[i];
+      if (!ob) continue;
       ob.x -= obScroll;
       if (ob.hitFlash > 0) ob.hitFlash -= dt;
 
@@ -2348,7 +2349,8 @@
           const beamTop = ob.fromTop ? cy : cy - ob.beamLen;
           const beamBot = ob.fromTop ? cy + ob.beamLen : cy;
           if (Math.abs(player.x - cx) < 18 && player.y + 10 > beamTop && player.y - 10 < beamBot) {
-            damagePlayer();
+            damagePlayer(false);
+            break;
           }
         }
       }
@@ -2397,8 +2399,9 @@
       const isHazardous = ob.kind !== 'laser_gate' || ob.laserOn;
       if (isHazardous && player.x + 15 > ob.x && player.x - 15 < ob.x + ob.w && player.y + 10 > ob.y && player.y - 10 < ob.y + ob.h) {
         damagePlayer(ob.kind !== 'laser_gate');
+        break;
       }
-      if (ob.x + ob.w < -80) obstacles.splice(i, 1);
+      if (obstacles[i] && ob.x + ob.w < -80) obstacles.splice(i, 1);
     }
 
     for (let i = lightFlashes.length - 1; i >= 0; i--) {
