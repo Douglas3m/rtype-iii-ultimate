@@ -339,23 +339,25 @@
     const w = 52 + Math.floor(Math.random() * 26);
 
     if (roll < 0.28) {
-      // 1. CAVERNA COMPRIDA SINUOSA (10 a 14 módulos contínuos subindo/descendo!)
+      // 1. CAVERNA COMPRIDA SINUOSA (10 a 14 módulos contínuos com passagem 100% garantida!)
       const segs = 10 + Math.min(4, stageIndex);
       const segW = 66;
-      const gap = Math.max(142, 178 - stageIndex * 4);
+      const gap = Math.max(158, 192 - stageIndex * 3);
       const climbDir = verticalMode === 'up' ? -1 : verticalMode === 'down' ? 1 : (Math.random() < 0.5 ? -1 : 1);
-      let centerY = climbDir < 0 ? bot - gap * 0.65 - 24 : top + gap * 0.65 + 24;
+      let centerY = climbDir < 0 ? bot - gap * 0.62 - 22 : top + gap * 0.62 + 22;
       for (let s = 0; s < segs; s++) {
-        centerY += climbDir * 24 + Math.sin(s * 0.72 + stageIndex) * 28;
+        const rawStep = climbDir * 14 + Math.sin(s * 0.65 + stageIndex) * 18;
+        const step = Math.max(-26, Math.min(26, rawStep));
+        centerY += step;
         centerY = Math.max(top + gap * 0.55 + 14, Math.min(bot - gap * 0.55 - 14, centerY));
-        const topH = Math.max(20, centerY - gap * 0.5 - top);
+        const topH = Math.max(18, centerY - gap * 0.5 - top);
         const botY = centerY + gap * 0.5;
-        const botH = Math.max(20, bot - botY);
+        const botH = Math.max(18, bot - botY);
         const ox = W + 40 + s * segW;
         obstacles.push({ x: ox, y: top, w: segW + 2, h: topH, fromTop: true, kind: 'cave', destructible: false, hp: 9999, hitFlash: 0 });
         obstacles.push({ x: ox, y: botY, w: segW + 2, h: botH, fromTop: false, kind: 'cave', destructible: false, hp: 9999, hitFlash: 0 });
       }
-      obstacleTimer = 8.4;
+      return (segs * segW + 240) / 145;
     } else if (roll < 0.42) {
       // 2. PORTAS BLINDADAS QUE ABREM E FECHAM (duas folhas sincronizadas!)
       const half = playable * 0.5;
@@ -2301,12 +2303,15 @@
       }
     }
 
-    // Obstáculos onde SOBE e DESCE (antes do Chefe)
+    // Obstáculos onde SOBE e DESCE (antes do Chefe) com proteção anti-sobreposição (nunca fecha a caverna!)
     if (!boss && !isBonusStage && stageClearTimer === 0) {
       obstacleTimer -= dt;
       if (obstacleTimer <= 0) {
-        spawnObstaclePattern();
-        obstacleTimer = Math.max(2.6, 4.8 - stageIndex * 0.22);
+        const rightmostEnd = obstacles.reduce((m, o) => Math.max(m, o.x + o.w), 0);
+        if (rightmostEnd < W - 110) {
+          const customCd = spawnObstaclePattern();
+          obstacleTimer = customCd || Math.max(2.8, 4.8 - stageIndex * 0.2);
+        }
       }
     }
     const obScroll = (boss ? 60 : 145) * dt;
