@@ -429,13 +429,66 @@ window.RTypeRenderer = (() => {
 
     ctx.rotate(force.spin);
 
-    if (force.type === 'cyclone') {
-      // Lâminas de vórtice giratórias
+    const podIdx = force.podIndex || 0;
+    const podLv = force.podLevel || 1;
+
+    // Anel giroscópico holográfico ao evoluir (NV 4+)
+    if (podLv >= 4) {
+      ctx.strokeStyle = fInfo.color;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 22, 9, time * 2 + podIdx, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    if (podIdx === 1) {
+      // FORMA 2 — Satélite Hexagonal Prismático com pinças laser
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = fInfo.color;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        const rx = Math.cos(a) * 16;
+        const ry = Math.sin(a) * 16;
+        if (i === 0) ctx.moveTo(rx, ry);
+        else ctx.lineTo(rx, ry);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Núcleo cristalino interno
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(8, 0); ctx.lineTo(0, -7); ctx.lineTo(-8, 0); ctx.lineTo(0, 7);
+      ctx.closePath();
+      ctx.fill();
+    } else if (podIdx === 2) {
+      // FORMA 3 — Estrela Shuriken Tri-Lâmina Orbital
+      ctx.fillStyle = '#1e1b4b';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        const rr = i % 2 === 0 ? 19 : 7.5;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fInfo.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (force.type === 'cyclone') {
+      // FORMA 1A — Lâminas de vórtice giratórias (Cyclone, sem shadowBlur!)
       ctx.fillStyle = '#1e1038';
       ctx.strokeStyle = '#c084fc';
       ctx.lineWidth = 2.2;
-      ctx.shadowColor = '#c084fc';
-      ctx.shadowBlur = 12;
       ctx.beginPath();
       for (let i = 0; i < 6; i++) {
         const a = (i * Math.PI) / 3;
@@ -446,7 +499,7 @@ window.RTypeRenderer = (() => {
       ctx.fill();
       ctx.stroke();
     } else {
-      // Casco blindado esférico (Round / Shadow)
+      // FORMA 1B — Casco blindado esférico (Round / Shadow)
       const orbGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, 16);
       orbGrad.addColorStop(0, '#ffffff');
       orbGrad.addColorStop(0.35, fInfo.color);

@@ -293,8 +293,31 @@
     level: 1,
     podLevel: 1,
     podXp: 0,
+    podCount: 1, // Começa com 1 Force Pod e ganha mais 2 (até 3!) no decorrer das fases!
     fireCooldown: 0
   };
+
+  function getAllForcePods() {
+    const count = Math.max(1, Math.min(3, force.podCount || 1));
+    const pods = [{ x: force.x, y: force.y, type: force.type, spin: force.spin, podIndex: 0, podLevel: force.podLevel || 1 }];
+    if (count <= 1) return pods;
+    const orbitRx = 66 + (force.podLevel || 1) * 3;
+    const orbitRy = 52 + (force.podLevel || 1) * 2.5;
+    for (let p = 1; p < count; p++) {
+      let px, py;
+      if (force.attached === 'free') {
+        const ang = (force.orbitAngle || 0) + (p * Math.PI * 2) / count;
+        px = Math.max(24, Math.min(W - 24, player.x + Math.cos(ang) * orbitRx));
+        py = Math.max(ceilingY() + 14, Math.min(floorY() - 14, player.y + Math.sin(ang) * orbitRy));
+      } else {
+        const side = p === 1 ? -1 : 1;
+        px = Math.max(24, Math.min(W - 24, force.x - 10));
+        py = Math.max(ceilingY() + 14, Math.min(floorY() - 14, force.y + side * 32));
+      }
+      pods.push({ x: px, y: py, type: force.type, spin: force.spin + p * 1.4, podIndex: p, podLevel: force.podLevel || 1 });
+    }
+    return pods;
+  }
 
   function getShipForm() {
     const powerRank = stageIndex + 1 + Math.floor(score / 3200) + (player.armorTier || 0) + Math.floor((force.podLevel || 1) / 2);
@@ -309,7 +332,7 @@
     const armorMult = 1 + (player.armorTier || 0) * 0.15;
     const perkMult = (perks.dmgMult || 1.0) * (perks.fireRateMult || 1.0);
     const podBonus = sForm >= 4 ? 0.42 : sForm >= 2 ? 0.2 : 0;
-    const forceBonus = force.active ? (0.22 + ((force.podLevel || 1) - 1) * 0.12) : 0;
+    const forceBonus = force.active ? (0.22 + ((force.podLevel || 1) - 1) * 0.12 + ((force.podCount || 1) - 1) * 0.25) : 0;
     const wingmanBonus = wingman.active ? (0.4 + (perks.wingmanTurbo || 0) * 0.12) : 0;
     const missileBonus = player.hasMissiles ? 0.15 : 0;
     const rawPower = (beamCount * 0.62 + 0.38) * baseDmgRatio * armorMult * perkMult * (1 + podBonus + forceBonus + wingmanBonus + missileBonus);
@@ -323,7 +346,8 @@
     const expMap = { small: 0.45, medium: 0.60, heavy: 0.68, subboss: 0.72, boss: 0.76 };
     const exp = expMap[tier] || 0.60;
     const stageMult = 1 + stageIndex * 0.06;
-    return Math.max(6, Math.round(baseHp * Math.pow(pwr, exp) * stageMult));
+    const enemyBoost = tier === 'boss' ? 1.0 : 1.25; // +25% mais resistência em todos os adversários das fases!
+    return Math.max(6, Math.round(baseHp * enemyBoost * Math.pow(pwr, exp) * stageMult));
   }
 
   function addLightFlash(x, y, radius, color) {
@@ -644,7 +668,7 @@
         stageIndex, score, lives, gameMode, selectedForce, activeWeaponMode,
         outerShield, shieldIntegrity, atoms, atomReserve, atomLives,
         speedLevel: player.speedLevel, hasMissiles: player.hasMissiles, beamMode: player.beamMode,
-        forceWeapon: force.weapon, forceLevel: force.level, podLevel: force.podLevel, podXp: force.podXp,
+        forceWeapon: force.weapon, forceLevel: force.level, podLevel: force.podLevel, podXp: force.podXp, podCount: force.podCount,
         wingmanActive: wingman.active, perks
       }));
       refreshSavedButton();
@@ -696,6 +720,7 @@
     force.level = Number(sv.forceLevel || 1);
     force.podLevel = Number(sv.podLevel || 1);
     force.podXp = Number(sv.podXp || 0);
+    force.podCount = Math.max(1, Math.min(3, Number(sv.podCount || 1)));
     wingman.active = Boolean(sv.wingmanActive);
     perks = { dmgMult: 1, fireRateMult: 1, wingmanTurbo: 0, scoreMult: 1, ...(sv.perks || {}) };
     menuOverlay.hidden = true;
@@ -710,7 +735,7 @@
     { icon: '🛡️', title: 'Blindagem Extra', desc: '+2 Escudos de Proteção e integridade 100%.', apply: () => { outerShield += 2; shieldIntegrity = 100; } },
     { icon: '☢️', title: 'Forja Atômica', desc: '+4 Átomos 360° (acumula Vidas Atômicas!).', apply: () => { addAtoms(4); } },
     { icon: '💎', title: 'Multiplicador Cósmico', desc: '+25% em todos os pontos ganhos.', apply: () => { perks.scoreMult += 0.25; } },
-    { icon: '🟠', title: 'Evolução Force Pod', desc: '+1 Nível imediato para o Force Pod!', apply: () => { if (force.podLevel < 8) force.podLevel++; } },
+    { icon: '🟠', title: 'Evolução Force Pod', desc: '+1 Force Pod Orbital (até 3) ou +1 Nível do Pod!', apply: () => { if ((force.podCount || 1) < 3) force.podCount++; else if (force.podLevel < 8) force.podLevel++; } },
     { icon: '▲', title: 'Vida Extra R-90', desc: '+1 Vida extra imediata para a campanha.', apply: () => { lives++; } }
   ];
 
@@ -829,6 +854,7 @@
     force.level = 1;
     force.podLevel = 1;
     force.podXp = 0;
+    force.podCount = 1;
 
     menuOverlay.hidden = true;
     state = 'playing';
@@ -845,6 +871,14 @@
       outerShield += bShield;
       shieldIntegrity = 100;
       lifeHp = Math.min(maxLifeHp, lifeHp + 2);
+    }
+    // Ganha os 2 Force Pods orbitais extras um por um no decorrer das fases (Fase 2 e Fase 4)!
+    if (idx >= 1 && (force.podCount || 1) < 2) {
+      force.podCount = 2;
+      spawnPopup(player.x, player.y - 44, '🟠 +1 FORCE POD ORBITAL DESBLOQUEADO! (2/3)', '#facc15');
+    } else if (idx >= 3 && (force.podCount || 1) < 3) {
+      force.podCount = 3;
+      spawnPopup(player.x, player.y - 44, '🟠 +1 FORCE POD ORBITAL DESBLOQUEADO! (3/3 MÁX)', '#facc15');
     }
     stageStartScore = score;
     stageIndex = idx;
@@ -945,7 +979,7 @@
       const ic = pwr >= 12 ? '☢️' : '⚛️';
       hudAtoms.textContent = `${ic} ${atoms}${atomLives > 0 ? ` (+${atomLives})` : ''}`;
     }
-    hudForce.textContent = `${FORCE_TYPES[force.type].name.replace(' FORCE', '')} NV${force.podLevel || 1}`;
+    hudForce.textContent = `${FORCE_TYPES[force.type].name.replace(' FORCE', '')} NV${force.podLevel || 1}${(force.podCount || 1) > 1 ? ` (x${force.podCount})` : ''}`;
     if (btnWingman) {
       btnWingman.textContent = wingman.active ? '🤖 Aliada: ON (F3)' : '🤖 Aliada: OFF (F3)';
       btnWingman.classList.toggle('active', wingman.active);
@@ -2236,24 +2270,27 @@
       force.x += (desiredFx - force.x) * Math.min(1, dt * 14);
       force.y += (desiredFy - force.y) * Math.min(1, dt * 14);
 
-      // Atira TANTO QUANTO A NAVE (mesma potência, cadência e mira precisa nos inimigos!)
+      // Todos os Force Pods Orbitais (1 a 3!) atiram com mira precisa nos inimigos!
       if (force.fireCooldown <= 0 && (enemies.length > 0 || boss || keys.fire)) {
         force.fireCooldown = Math.max(0.11, 0.18 / (perks.fireRateMult || 1));
         const fDmg = Math.round(10 * perks.dmgMult * (1 + (force.podLevel - 1) * 0.12));
-        const ang = currentAimTarget ? Math.atan2(currentAimTarget.y - force.y, currentAimTarget.x - force.x) : 0;
-        bullets.push({
-          x: force.x + Math.cos(ang) * 14,
-          y: force.y + Math.sin(ang) * 14,
-          vx: Math.cos(ang) * 740,
-          vy: Math.sin(ang) * 740,
-          w: 18,
-          h: 4.5,
-          damage: fDmg,
-          pierce: activeWeaponMode === 'railgun',
-          homing: activeWeaponMode === 'swarm' || activeWeaponMode === 'homing_laser',
-          color: FORCE_TYPES[force.type].color,
-          core: '#ffffff'
-        });
+        const allPods = getAllForcePods();
+        for (const pod of allPods) {
+          const ang = currentAimTarget ? Math.atan2(currentAimTarget.y - pod.y, currentAimTarget.x - pod.x) : 0;
+          bullets.push({
+            x: pod.x + Math.cos(ang) * 14,
+            y: pod.y + Math.sin(ang) * 14,
+            vx: Math.cos(ang) * 740,
+            vy: Math.sin(ang) * 740,
+            w: 18,
+            h: 4.5,
+            damage: fDmg,
+            pierce: activeWeaponMode === 'railgun',
+            homing: activeWeaponMode === 'swarm' || activeWeaponMode === 'homing_laser',
+            color: FORCE_TYPES[force.type].color,
+            core: '#ffffff'
+          });
+        }
         addForcePodXP(1);
       }
     }
@@ -2675,12 +2712,13 @@
         }
       }
 
-      // Colisão com Force Pod (causa dano de contato — Cyclone tritura ainda mais!)
-      const dForce = Math.hypot(e.x - force.x, e.y - force.y);
-      if (dForce < e.radius + 17) {
-        const contactDmg = force.type === 'cyclone' ? 140 * dt : 75 * dt;
-        e.hp -= contactDmg;
-        if (Math.random() < 0.35) spawnExplosion(force.x, force.y, FORCE_TYPES[force.type].color, 3);
+      // Colisão com TODOS os Force Pods Orbitais (1 a 3 — causam dano de contato!)
+      for (const pod of getAllForcePods()) {
+        if (Math.hypot(e.x - pod.x, e.y - pod.y) < e.radius + 17) {
+          const contactDmg = force.type === 'cyclone' ? 140 * dt : 75 * dt;
+          e.hp -= contactDmg;
+          if (Math.random() < 0.35) spawnExplosion(pod.x, pod.y, FORCE_TYPES[force.type].color, 3);
+        }
       }
 
       // Colisão com tiros do jogador
@@ -2889,12 +2927,17 @@
       eb.x += eb.vx * empMult * dt;
       eb.y += eb.vy * empMult * dt;
 
-      // Escudo indestrutível do Force Pod bloqueia projéteis inimigos
-      if (Math.hypot(eb.x - force.x, eb.y - force.y) < 20 + eb.r) {
-        spawnExplosion(eb.x, eb.y, FORCE_TYPES[force.type].color, 5);
-        enemyBullets.splice(i, 1);
-        continue;
+      // Escudo indestrutível de TODOS os Force Pods Orbitais (1 a 3) bloqueia projéteis inimigos
+      let blockedByPod = false;
+      for (const pod of getAllForcePods()) {
+        if (Math.hypot(eb.x - pod.x, eb.y - pod.y) < 20 + eb.r) {
+          spawnExplosion(eb.x, eb.y, FORCE_TYPES[force.type].color, 5);
+          enemyBullets.splice(i, 1);
+          blockedByPod = true;
+          break;
+        }
       }
+      if (blockedByPod) continue;
 
       if (Math.hypot(eb.x - player.x, eb.y - player.y) < 12 + eb.r) {
         enemyBullets.splice(i, 1);
@@ -3107,7 +3150,9 @@
       ctx.fill();
     }
 
-    Renderer.drawForcePod(ctx, force, FORCE_TYPES[force.type], animTime);
+    for (const pod of getAllForcePods()) {
+      Renderer.drawForcePod(ctx, pod, FORCE_TYPES[force.type], animTime);
+    }
 
     // Segunda Nave Aliada Bot 3D
     if (wingman.active && state !== 'gameover' && Ship3D) {
