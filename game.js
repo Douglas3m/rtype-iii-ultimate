@@ -250,6 +250,31 @@
     return Math.max(1, Math.min(8, Math.ceil(powerRank / 2)));
   }
 
+  // Índice dinâmico de Poder de Fogo do Jogador (1.0 no início -> ~12x+ no endgame)
+  function getPlayerPowerIndex() {
+    const sForm = getShipForm();
+    const beamCount = sForm >= 7 ? 5 : sForm >= 5 ? 4 : sForm >= 3 ? 3 : sForm >= 2 ? 2 : 1;
+    const baseDmgRatio = (10 + (sForm - 1) * 2.5) / 10;
+    const armorMult = 1 + (player.armorTier || 0) * 0.15;
+    const perkMult = (perks.dmgMult || 1.0) * (perks.fireRateMult || 1.0);
+    const podBonus = sForm >= 4 ? 0.42 : sForm >= 2 ? 0.2 : 0;
+    const forceBonus = force.active ? (0.22 + ((force.podLevel || 1) - 1) * 0.12) : 0;
+    const wingmanBonus = wingman.active ? (0.4 + (perks.wingmanTurbo || 0) * 0.12) : 0;
+    const missileBonus = player.hasMissiles ? 0.15 : 0;
+    const rawPower = (beamCount * 0.62 + 0.38) * baseDmgRatio * armorMult * perkMult * (1 + podBonus + forceBonus + wingmanBonus + missileBonus);
+    return Math.max(1.0, rawPower);
+  }
+
+  // Escala a resistência dos inimigos em curva sub-linear ao poder das suas armas:
+  // Upgrades continuam deixando você mais forte, mas inimigos e chefes resistem na proporção ideal!
+  function scaleEnemyHp(baseHp, tier = 'medium') {
+    const pwr = getPlayerPowerIndex();
+    const expMap = { small: 0.52, medium: 0.68, heavy: 0.76, subboss: 0.80, boss: 0.84 };
+    const exp = expMap[tier] || 0.68;
+    const stageMult = 1 + stageIndex * 0.12;
+    return Math.max(6, Math.round(baseHp * Math.pow(pwr, exp) * stageMult));
+  }
+
   function addLightFlash(x, y, radius, color) {
     if (lightFlashes.length > 8) lightFlashes.shift();
     lightFlashes.push({ x, y, r: radius, color, life: 0.22, maxLife: 0.22 });
@@ -298,7 +323,7 @@
         x: W + 40, y: fromTop ? top : bot - 34, w: 42, h: 34,
         fromTop, kind: 'laser_cannon', cannonTimer: Math.random() * 1.4,
         charging: false, firing: false, beamLen: playable - 34,
-        destructible: true, hp: 85 + stageIndex * 25, hitFlash: 0
+        destructible: true, hp: scaleEnemyHp(90, 'heavy'), hitFlash: 0
       });
     } else if (roll < 0.64) {
       // 4. PISTÃO / PRENSA MÓVEL (sobe e desce ritmicamente!)
@@ -349,7 +374,7 @@
       // 6. Barreira Blindada DESTRUTÍVEL (libera Revestimento/Armamento!)
       const h = Math.round(playable * 0.36);
       const y = top + (playable - h) * (0.2 + Math.random() * 0.6);
-      obstacles.push({ x: W + 40, y, w: 46, h, fromTop: false, kind: 'destructible', destructible: true, hp: 70 + stageIndex * 25, hitFlash: 0 });
+      obstacles.push({ x: W + 40, y, w: 46, h, fromTop: false, kind: 'destructible', destructible: true, hp: scaleEnemyHp(75, 'medium'), hitFlash: 0 });
     }
   }
 
@@ -359,32 +384,34 @@
     const startY = minY + Math.random() * (maxY - minY);
     const segs = [];
     for (let s = 0; s < segCount; s++) {
-      segs.push({ x: W + 45 + s * 18, y: startY });
+      segs.push({ x: W + 45 + s * 19, y: startY });
     }
+    const hp = scaleEnemyHp(110, 'heavy');
     enemies.push({
       type: 'snake',
       x: W + 45,
       y: startY,
       baseY: startY,
-      vx: -(145 + stageIndex * 10),
+      vx: -(148 + stageIndex * 10),
       phase: Math.random() * 6,
       segments: segs,
-      hp: 65 + stageIndex * 22,
-      radius: 17,
-      r: 17,
-      color: '#22c55e',
-      score: 480,
-      fireCd: 1.5
+      hp,
+      maxHp: hp,
+      radius: 18,
+      r: 18,
+      color: '#38bdf8',
+      score: 540,
+      fireCd: 1.35
     });
   }
 
   function spawnMidBoss() {
     const SUBBOSS_NAMES = [
-      'SENTINELA MECÂNICA', 'SERPENTE BYDO ALFA', 'TORRE CRIOGÊNICA',
+      'SENTINELA MECÂNICA', 'SERPENTE ORBITAL ALFA', 'TORRE CRIOGÊNICA',
       'ESMAGADOR DE MAGMA', 'GUARDIÃO DIMENSIONAL', 'PRETORIANO BYDO'
     ];
     const name = SUBBOSS_NAMES[stageIndex % SUBBOSS_NAMES.length];
-    const hp = 240 + stageIndex * 95;
+    const hp = scaleEnemyHp(320, 'subboss');
     enemies.push({
       type: 'subboss',
       name,
@@ -1111,22 +1138,23 @@
     const maxY = floorY() - 36;
 
     if (r < 0.14) {
-      // 1. COBRA BIOMECÂNICA ARTICULADA
-      spawnSnakeEnemy(6 + Math.min(5, Math.floor(stageIndex / 2)));
+      // 1. SERPENTE MECÂNICA ESPACIAL ARTICULADA
+      spawnSnakeEnemy(7 + Math.min(5, Math.floor(stageIndex / 2)));
     } else if (r < 0.28) {
       // 2. ENXAME DE INIMIGOS PEQUENOS E MAIS FRACOS (micro_drone: rápidos e frágeis!)
       const baseY = minY + Math.random() * (maxY - minY);
       const count = 4 + Math.min(3, Math.floor(stageIndex / 2));
+      const hp = scaleEnemyHp(10, 'small');
       for (let i = 0; i < count; i++) {
         enemies.push({
           type: 'micro_drone', x: W + 24 + i * 28, y: baseY + (i % 2 === 0 ? -16 : 16), baseY,
-          vx: -235 * advMult, phase: i * 0.9, hp: 7 + stageIndex * 2, maxHp: 7 + stageIndex * 2,
+          vx: -235 * advMult, phase: i * 0.9, hp, maxHp: hp,
           radius: 9, r: 9, color: '#7dd3fc', score: 65, fireCd: 2.6 + Math.random()
         });
       }
     } else if (r < 0.40) {
       // 3. INIMIGO GRANDE E FORTE (Couraçado Titã — lento, resistente e fica furioso perto da morte!)
-      const hp = 115 + stageIndex * 34;
+      const hp = scaleEnemyHp(145, 'heavy');
       enemies.push({
         type: 'titan_heavy', x: W + 52, y: minY + Math.random() * (maxY - minY),
         vx: -72 * advMult, vy: (Math.random() - 0.5) * 36,
@@ -1134,7 +1162,7 @@
       });
     } else if (r < 0.52) {
       // 4. PORTADOR QUE SOLTA OUTROS INIMIGOS MENORES (spawner_carrier!)
-      const hp = 95 + stageIndex * 28;
+      const hp = scaleEnemyHp(115, 'heavy');
       enemies.push({
         type: 'spawner_carrier', x: W + 48, y: minY + Math.random() * (maxY - minY),
         vx: -68 * advMult, vy: (Math.random() - 0.5) * 40,
@@ -1142,7 +1170,7 @@
       });
     } else if (r < 0.64) {
       // 5. Blindado Frontal
-      const hp = 58 + stageIndex * 16;
+      const hp = scaleEnemyHp(72, 'medium');
       enemies.push({
         type: 'shielded', x: W + 40, y: minY + Math.random() * (maxY - minY),
         vx: -100 * advMult, vy: (Math.random() - 0.5) * 45,
@@ -1150,7 +1178,7 @@
       });
     } else if (r < 0.74) {
       // 6. Divisor / Mitose Bydo (solta 2 drones ao morrer!)
-      const hp = 40 + stageIndex * 10;
+      const hp = scaleEnemyHp(52, 'medium');
       enemies.push({
         type: 'splitter', x: W + 40, y: minY + Math.random() * (maxY - minY),
         vx: -125 * advMult, vy: (Math.random() - 0.5) * 55,
@@ -1158,16 +1186,17 @@
       });
     } else if (r < 0.84) {
       // 7. Kamikaze Veloz Agressivo (trio perseguindo sua altura!)
+      const hp = scaleEnemyHp(22, 'small');
       for (let k = 0; k < 3; k++) {
         enemies.push({
           type: 'kamikaze', x: W + 35 + k * 46, y: Math.max(minY, Math.min(maxY, player.y + (k - 1) * 28)),
-          vx: -340 * advMult, vy: 0, hp: 18 + stageIndex * 5, maxHp: 18 + stageIndex * 5,
+          vx: -340 * advMult, vy: 0, hp, maxHp: hp,
           radius: 14, r: 14, color: '#ef4444', score: 200, fireCd: 1.4
         });
       }
     } else if (r < 0.92) {
       // 8. Atirador de Anéis de Plasma (Fogo ou Gelo!)
-      const hp = 52 + stageIndex * 14;
+      const hp = scaleEnemyHp(66, 'medium');
       enemies.push({
         type: 'ring_shooter', x: W + 40, y: minY + Math.random() * (maxY - minY),
         vx: -110 * advMult, vy: (Math.random() - 0.5) * 60,
@@ -1176,13 +1205,13 @@
     } else if (currentStage().hasCeiling) {
       // 9. Torre fixa
       const onTop = Math.random() < 0.5;
-      const hp = 36 + stageIndex * 9;
+      const hp = scaleEnemyHp(48, 'medium');
       enemies.push({
         type: 'turret', x: W + 30, y: onTop ? ceilingY() + 14 : floorY() - 14,
         vx: -105, hp, maxHp: hp, radius: 17, r: 17, color: '#c084fc', score: 220, fireCd: 1.05
       });
     } else {
-      const hp = 26 + stageIndex * 7;
+      const hp = scaleEnemyHp(32, 'small');
       enemies.push({
         type: 'charger', x: W + 35, y: minY + Math.random() * (maxY - minY),
         vx: -260 * advMult, hp, maxHp: hp, radius: 16, r: 16, color: '#f43f5e', score: 180, fireCd: 2.0
@@ -1212,13 +1241,14 @@
   function spawnStageBoss() {
     const st = currentStage();
     const advMult = gameMode === 'advanced' ? 1.3 : 1.0;
+    const scaledBossHp = scaleEnemyHp(st.boss.hp * 1.15 * advMult, 'boss');
     boss = {
       name: st.boss.name,
       x: W + 110,
       targetX: W - 155,
       y: H / 2,
-      hp: Math.round(st.boss.hp * advMult),
-      maxHp: Math.round(st.boss.hp * advMult),
+      hp: scaledBossHp,
+      maxHp: scaledBossHp,
       radius: 58,
       color: st.boss.color,
       accent: st.boss.accent,
@@ -1777,10 +1807,11 @@
         e.spawnCd = (e.spawnCd ?? 2.2) - dt * (1 + rage * 0.7);
         if (e.spawnCd <= 0 && e.x < W - 30 && e.x > 160 && enemies.length < 24) {
           e.spawnCd = 2.4;
+          const droneHp = scaleEnemyHp(10, 'small');
           for (const dy of [-18, 18]) {
             enemies.push({
               type: 'micro_drone', x: e.x - 18, y: e.y + dy, baseY: e.y + dy,
-              vx: -255, phase: Math.random() * 6, hp: 7 + stageIndex * 2, maxHp: 7 + stageIndex * 2,
+              vx: -255, phase: Math.random() * 6, hp: droneHp, maxHp: droneHp,
               radius: 9, r: 9, color: '#e879f9', score: 65, fireCd: 2.5
             });
           }
@@ -1815,7 +1846,14 @@
             enemyBullets.push({ x: e.x - 24, y: e.y, vx: Math.cos(baseAng + sp) * bSpd, vy: Math.sin(baseAng + sp) * bSpd, r: 6, color: elemCol });
           }
           e.fireCd = Math.max(0.55, 1.05 - stageIndex * 0.08);
-        } else if (e.type === 'heavy' || e.type === 'shielded' || e.type === 'snake') {
+        } else if (e.type === 'snake') {
+          const baseAng = Math.atan2(player.y - e.y, player.x - e.x);
+          const spreads = rage > 0.4 ? [-0.22, 0, 0.22] : [-0.14, 0.14];
+          for (const sp of spreads) {
+            enemyBullets.push({ x: e.x - 14, y: e.y, vx: Math.cos(baseAng + sp) * bSpd * 1.08, vy: Math.sin(baseAng + sp) * bSpd * 1.08, r: 5.5, color: rage > 0.4 ? '#ff3b6b' : '#38bdf8' });
+          }
+          e.fireCd = Math.max(0.58, 1.25 - stageIndex * 0.09);
+        } else if (e.type === 'heavy' || e.type === 'shielded') {
           const baseAng = Math.atan2(player.y - e.y, player.x - e.x);
           for (const sp of [-0.16, 0.16]) {
             enemyBullets.push({ x: e.x - 10, y: e.y, vx: Math.cos(baseAng + sp) * bSpd, vy: Math.sin(baseAng + sp) * bSpd, r: 5.5, color: elemCol });
@@ -1854,14 +1892,15 @@
         AudioFX.playExplosion(e.type === 'heavy' || e.type === 'subboss' || e.type === 'snake');
         spawnExplosion(e.x, e.y, e.color, e.type === 'subboss' ? 42 : e.type === 'heavy' ? 26 : 14);
         if (e.type === 'snake' && e.segments) {
-          for (const s of e.segments) spawnExplosion(s.x, s.y, '#a3e635', 8);
+          for (const s of e.segments) spawnExplosion(s.x, s.y, '#38bdf8', 9);
         }
         if (e.type === 'splitter') {
           // Divide-se em 2 drones rápidos ao morrer!
+          const splitHp = scaleEnemyHp(16, 'small');
           for (const dirY of [-1, 1]) {
             enemies.push({
               type: 'kamikaze', x: e.x, y: e.y + dirY * 14, vx: -270, vy: dirY * 80,
-              hp: 14, radius: 11, r: 11, color: '#e879f9', score: 90, fireCd: 99
+              hp: splitHp, maxHp: splitHp, radius: 11, r: 11, color: '#e879f9', score: 90, fireCd: 99
             });
           }
         }

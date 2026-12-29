@@ -466,39 +466,150 @@ window.RTypeRenderer = (() => {
       ctx.fillRect(e.x - bw / 2, e.y - (e.r || e.radius || 28) - 12, bw * pct, 5);
     }
 
-    // Cobra Biomecânica Articulada (cabeça + segmentos ondulantes estilo R-Type!)
+    // Serpente Mecânica Espacial Articulada (blindagem orbital, juntas de plasma, propulsor na cauda e visor laser!)
     if (e.type === 'snake') {
       ctx.save();
       const segs = e.segments || [];
+      const rage = e.maxHp ? Math.max(0, Math.min(1, 1 - e.hp / e.maxHp)) : 0;
+      const coreCol = rage > 0.45 ? '#ff3b6b' : '#38bdf8';
+      const glowCol = rage > 0.45 ? '#fca5a5' : '#bae6fd';
+      const baseR = e.r || 18;
+
+      // 1. Conduítes de energia conectando os segmentos mecânicos
+      if (segs.length > 0) {
+        ctx.strokeStyle = coreCol;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        for (let i = 0; i < segs.length; i++) ctx.lineTo(segs[i].x, segs[i].y);
+        ctx.stroke();
+      }
+
+      // 2. Segmentos blindados hexagonais/chanfrados + propulsor iônico na cauda
       for (let i = segs.length - 1; i >= 0; i--) {
         const s = segs[i];
-        const sr = Math.max(7, (e.r || 16) * (0.88 - i * 0.05));
-        ctx.fillStyle = i % 2 === 0 ? '#15803d' : '#166534';
-        ctx.strokeStyle = '#a3e635';
-        ctx.lineWidth = 1.6;
+        const prev = i === 0 ? e : segs[i - 1];
+        const ang = Math.atan2(prev.y - s.y, prev.x - s.x);
+        const sr = Math.max(6.5, baseR * (0.9 - i * 0.055));
+
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(ang);
+
+        // Chama de propulsor iônico na última vértebra da cauda
+        if (i === segs.length - 1) {
+          const flame = 10 + Math.sin(time * 28) * 5;
+          ctx.fillStyle = coreCol;
+          ctx.beginPath();
+          ctx.moveTo(-sr * 0.7, -sr * 0.45);
+          ctx.lineTo(-sr - flame, 0);
+          ctx.lineTo(-sr * 0.7, sr * 0.45);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Aletas metálicas laterais
+        ctx.fillStyle = '#475569';
         ctx.beginPath();
-        ctx.arc(s.x, s.y, sr, 0, Math.PI * 2);
+        ctx.moveTo(sr * 0.2, -sr * 0.7);
+        ctx.lineTo(-sr * 0.7, -sr * 1.25);
+        ctx.lineTo(-sr * 0.5, -sr * 0.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(sr * 0.2, sr * 0.7);
+        ctx.lineTo(-sr * 0.7, sr * 1.25);
+        ctx.lineTo(-sr * 0.5, sr * 0.5);
+        ctx.closePath();
+        ctx.fill();
+
+        // Carcaça blindada metálica chanfrada
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : (i % 2 === 0 ? '#334155' : '#1e293b');
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sr * 1.05, 0);
+        ctx.lineTo(sr * 0.45, -sr * 0.85);
+        ctx.lineTo(-sr * 0.75, -sr * 0.72);
+        ctx.lineTo(-sr * 1.0, 0);
+        ctx.lineTo(-sr * 0.75, sr * 0.72);
+        ctx.lineTo(sr * 0.45, sr * 0.85);
+        ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#bef264';
+
+        // Núcleo de reator pulsante central
+        const pulse = 0.78 + Math.sin(time * 12 + i * 0.9) * 0.22;
+        ctx.fillStyle = coreCol;
         ctx.beginPath();
-        ctx.arc(s.x, s.y, sr * 0.32, 0, Math.PI * 2);
+        ctx.arc(0, 0, sr * 0.34 * pulse, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = glowCol;
+        ctx.beginPath();
+        ctx.arc(0, 0, sr * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
-      // Cabeça da Cobra com olhos brilhantes e mandíbulas
+
+      // 3. Cabeça Robótica Espacial (blindagem angular + pinças railgun + visor laser)
+      const headAng = segs.length > 0 ? Math.atan2(e.y - segs[0].y, e.x - segs[0].x) : Math.PI;
+      ctx.save();
       ctx.translate(e.x, e.y);
-      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#22c55e';
-      ctx.strokeStyle = '#fde047';
+      ctx.rotate(headAng);
+
+      // Pinças/mandíbulas mecânicas dianteiras (abrem quando em fúria)
+      const jawSpread = 0.25 + rage * 0.25 + Math.sin(time * 10) * 0.08;
+      ctx.fillStyle = '#64748b';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.4;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(baseR * 0.6, side * baseR * 0.35);
+        ctx.lineTo(baseR * 1.55, side * baseR * (0.45 + jawSpread));
+        ctx.lineTo(baseR * 1.25, side * baseR * 0.18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Chassi blindado da cabeça
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#1e293b';
+      ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(0, 0, (e.r || 16) * 1.2, (e.r || 16) * 0.9, 0, 0, Math.PI * 2);
+      ctx.moveTo(baseR * 1.15, 0);
+      ctx.lineTo(baseR * 0.3, -baseR * 0.95);
+      ctx.lineTo(-baseR * 0.85, -baseR * 0.8);
+      ctx.lineTo(-baseR * 0.65, 0);
+      ctx.lineTo(-baseR * 0.85, baseR * 0.8);
+      ctx.lineTo(baseR * 0.3, baseR * 0.95);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#ef4444';
+
+      // Visor laser espacial brilhante
+      ctx.fillStyle = coreCol;
       ctx.beginPath();
-      ctx.arc(-6, -5, 3.2, 0, Math.PI * 2);
-      ctx.arc(-6, 5, 3.2, 0, Math.PI * 2);
+      ctx.moveTo(baseR * 0.78, 0);
+      ctx.lineTo(baseR * 0.15, -baseR * 0.48);
+      ctx.lineTo(-baseR * 0.1, -baseR * 0.22);
+      ctx.lineTo(-baseR * 0.1, baseR * 0.22);
+      ctx.lineTo(baseR * 0.15, baseR * 0.48);
+      ctx.closePath();
       ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(baseR * 0.12, -2, baseR * 0.45, 4);
+      ctx.restore();
+
+      // Mini barra de vida quando a Serpente Mecânica está danificada
+      if (e.maxHp && e.hp < e.maxHp) {
+        const bw = 42;
+        const pct = Math.max(0, Math.min(1, e.hp / e.maxHp));
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillRect(e.x - bw / 2, e.y - baseR - 12, bw, 4.5);
+        ctx.fillStyle = coreCol;
+        ctx.fillRect(e.x - bw / 2, e.y - baseR - 12, bw * pct, 4.5);
+      }
       ctx.restore();
       return;
     }
