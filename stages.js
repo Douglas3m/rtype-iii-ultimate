@@ -42,7 +42,7 @@ window.RTypeStages = (() => {
       wallColor: '#1d3557',
       wallAccent: '#38bdf8',
       hasCeiling: true,
-      duration: 34,
+      duration: 54,
       boss: {
         name: 'NECROSAUR CORE',
         hp: 460,
@@ -62,7 +62,7 @@ window.RTypeStages = (() => {
       wallColor: '#3b1c4a',
       wallAccent: '#e879f9',
       hasCeiling: true,
-      duration: 38,
+      duration: 58,
       boss: {
         name: 'BIO-HYDRA BYDO',
         hp: 620,
@@ -82,7 +82,7 @@ window.RTypeStages = (() => {
       wallColor: '#15445c',
       wallAccent: '#67e8f9',
       hasCeiling: true,
-      duration: 40,
+      duration: 62,
       boss: {
         name: 'CRYO-FORTRESS MK-III',
         hp: 780,
@@ -102,7 +102,7 @@ window.RTypeStages = (() => {
       wallColor: '#5c1d0f',
       wallAccent: '#fb923c',
       hasCeiling: true,
-      duration: 42,
+      duration: 65,
       boss: {
         name: 'MAGMA CRUSHER',
         hp: 940,
@@ -122,7 +122,7 @@ window.RTypeStages = (() => {
       wallColor: '#251c63',
       wallAccent: '#818cf8',
       hasCeiling: false,
-      duration: 42,
+      duration: 66,
       boss: {
         name: 'PHANTOM DIMENSION',
         hp: 1120,
@@ -142,7 +142,7 @@ window.RTypeStages = (() => {
       wallColor: '#4c0d25',
       wallAccent: '#fb7185',
       hasCeiling: true,
-      duration: 45,
+      duration: 70,
       boss: {
         name: 'BYDO EMPEROR CORE',
         hp: 1450,
@@ -194,7 +194,7 @@ window.RTypeStages = (() => {
       wallColor: hslToHex(hue, 44, 22),
       wallAccent: accent,
       hasCeiling: idx % 3 !== 2,
-      duration: Math.min(48, 36 + Math.floor(Math.log2(num) * 3)),
+      duration: Math.min(76, 56 + Math.floor(Math.log2(num) * 4)),
       boss: {
         name: `${PROC_BOSSES[(seed >>> 8) % PROC_BOSSES.length]} MK-${num}`,
         hp: Math.round(1450 + (num - 6) * 260),

@@ -16,28 +16,60 @@ window.RTypeRenderer = (() => {
       ctx.fillRect(0, 0, W, H);
     }
 
-    // 1B. Ciclo Cinematográfico DIA / NOITE + Atmosfera FOGO / GELO (custo mínimo em iGPU!)
+    // 1B. Ciclo Cinematográfico AMBIENTE CLARO (Solar) / AMBIENTE ESCURO (Noturno) + FOGO / GELO + Parallax Vertical!
     if (envState) {
-      // Dia (0..1): luminosidade solar dourada/azul suave no topo; Noite: contraste profundo
       const day = envState.dayFactor || 0;
-      if (day > 0.05) {
+      const sy = envState.scrollY || 0;
+      if (day > 0.35) {
+        const bright = (day - 0.35) / 0.65;
         ctx.save();
-        ctx.fillStyle = `rgba(96, 175, 255, ${(day * 0.14).toFixed(3)})`;
+        ctx.fillStyle = `rgba(125, 200, 255, ${(bright * 0.22).toFixed(3)})`;
         ctx.fillRect(0, 0, W, H);
-        // Sol / Estrela luminosa visível durante o Dia
-        const sunY = 78 + (1 - day) * 140;
-        ctx.fillStyle = `rgba(255, 245, 200, ${(day * 0.35).toFixed(3)})`;
+        // Raios solares volumétricos diagonais no Ambiente Claro
+        ctx.fillStyle = `rgba(255, 248, 210, ${(bright * 0.085).toFixed(3)})`;
+        for (let r = 0; r < 4; r++) {
+          const rx = W * 0.18 + r * 210 + Math.sin(time * 0.4 + r) * 28;
+          ctx.beginPath();
+          ctx.moveTo(rx, 0);
+          ctx.lineTo(rx + 95, 0);
+          ctx.lineTo(rx - 140, H);
+          ctx.lineTo(rx - 220, H);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Sol luminoso visível durante o Ambiente Claro
+        const sunY = ((72 + (1 - bright) * 120 - sy * 0.05) % H + H) % H;
+        ctx.fillStyle = `rgba(255, 245, 200, ${(bright * 0.42).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(W * 0.82, sunY, 52, 0, Math.PI * 2);
+        ctx.arc(W * 0.82, sunY, 58, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = `rgba(255, 255, 240, ${(day * 0.72).toFixed(3)})`;
+        ctx.fillStyle = `rgba(255, 255, 245, ${(bright * 0.85).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(W * 0.82, sunY, 22, 0, Math.PI * 2);
+        ctx.arc(W * 0.82, sunY, 24, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       } else {
-        ctx.fillStyle = 'rgba(2, 4, 14, 0.22)';
+        // Ambiente Escuro Profundo (Abismo Espacial)
+        const dark = (0.35 - day) / 0.35;
+        ctx.fillStyle = `rgba(1, 3, 12, ${(0.28 + dark * 0.34).toFixed(3)})`;
         ctx.fillRect(0, 0, W, H);
+      }
+
+      // Linhas sutis de deslocamento vertical quando a fase está SUBINDO ou DESCENDO!
+      if (envState.verticalMode && envState.verticalMode !== 'level') {
+        const dirV = envState.verticalMode === 'up' ? 1 : -1;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.lineWidth = 1.5;
+        for (let k = 0; k < 14; k++) {
+          const vx = (k * 73 + 25) % W;
+          const vy = (((k * 97 + sy * 1.4) % (H + 60)) + (H + 60)) % (H + 60) - 30;
+          ctx.beginPath();
+          ctx.moveTo(vx, vy);
+          ctx.lineTo(vx, vy + dirV * 24);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
       // Clima Elementar: FOGO (brasas incandescentes) ou GELO (cristais criogênicos)
@@ -1084,6 +1116,58 @@ window.RTypeRenderer = (() => {
       const ob = obstacles[i];
       ctx.save();
 
+      // Cavernas Rochosas Compridas Realistas (estalactites/estalagmites + estratos minerais + veios brilhantes!)
+      if (ob.kind === 'cave') {
+        const rockGrad = ctx.createLinearGradient(ob.x, ob.y, ob.x, ob.y + ob.h);
+        if (ob.fromTop) {
+          rockGrad.addColorStop(0, '#0f172a');
+          rockGrad.addColorStop(0.65, '#292524');
+          rockGrad.addColorStop(1, '#57534e');
+        } else {
+          rockGrad.addColorStop(0, '#57534e');
+          rockGrad.addColorStop(0.35, '#292524');
+          rockGrad.addColorStop(1, '#0f172a');
+        }
+        ctx.fillStyle = rockGrad;
+        ctx.beginPath();
+        if (ob.fromTop) {
+          ctx.moveTo(ob.x, ob.y);
+          ctx.lineTo(ob.x + ob.w, ob.y);
+          ctx.lineTo(ob.x + ob.w, ob.y + ob.h - 6);
+          ctx.lineTo(ob.x + ob.w * 0.72, ob.y + ob.h + 5);
+          ctx.lineTo(ob.x + ob.w * 0.48, ob.y + ob.h - 4);
+          ctx.lineTo(ob.x + ob.w * 0.22, ob.y + ob.h + 6);
+          ctx.lineTo(ob.x, ob.y + ob.h - 5);
+        } else {
+          ctx.moveTo(ob.x, ob.y + ob.h);
+          ctx.lineTo(ob.x + ob.w, ob.y + ob.h);
+          ctx.lineTo(ob.x + ob.w, ob.y + 6);
+          ctx.lineTo(ob.x + ob.w * 0.74, ob.y - 6);
+          ctx.lineTo(ob.x + ob.w * 0.46, ob.y + 4);
+          ctx.lineTo(ob.x + ob.w * 0.2, ob.y - 5);
+          ctx.lineTo(ob.x, ob.y + 5);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Borda mineral iluminada + veios cristalinos
+        ctx.strokeStyle = st.wallAccent || '#38bdf8';
+        ctx.globalAlpha = 0.52;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = '#0c0a09';
+        ctx.fillRect(ob.x + 8, ob.y + ob.h * 0.35, ob.w - 16, 4);
+        ctx.fillRect(ob.x + 12, ob.y + ob.h * 0.65, ob.w - 24, 3);
+
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = st.wallAccent || '#fb923c';
+        ctx.fillRect(ob.x + ob.w * 0.45, ob.y + ob.h * 0.2, 3, Math.max(8, ob.h * 0.45));
+        ctx.restore();
+        continue;
+      }
+
       // Canhão de Laser Fixo (carrega linha de mira amarela -> dispara feixe letal contínuo!)
       if (ob.kind === 'laser_cannon') {
         const cy = ob.fromTop ? ob.y + ob.h : ob.y;
@@ -1208,8 +1292,34 @@ window.RTypeRenderer = (() => {
     }
   }
 
+  // Camada de Atmosfera Escura com Farol Volumétrico da Nave (super leve em iGPU!)
+  function drawDarknessOverlay(ctx, player, dayFactor) {
+    if (dayFactor >= 0.42) return;
+    const darkAlpha = Math.min(0.46, ((0.42 - dayFactor) / 0.42) * 0.46);
+    ctx.save();
+    ctx.fillStyle = `rgba(2, 5, 16, ${darkAlpha.toFixed(3)})`;
+    ctx.fillRect(0, 0, W, H);
+
+    // Feixe de farol da nave iluminando a frente da caverna escura!
+    ctx.globalCompositeOperation = 'lighter';
+    const beamGrad = ctx.createLinearGradient(player.x + 18, player.y, player.x + 390, player.y);
+    beamGrad.addColorStop(0, `rgba(186, 230, 253, ${(darkAlpha * 0.68).toFixed(3)})`);
+    beamGrad.addColorStop(0.55, `rgba(56, 189, 248, ${(darkAlpha * 0.28).toFixed(3)})`);
+    beamGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(player.x + 20, player.y - 8);
+    ctx.lineTo(player.x + 410, player.y - 115);
+    ctx.lineTo(player.x + 410, player.y + 115);
+    ctx.lineTo(player.x + 20, player.y + 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   return {
     drawBackground,
+    drawDarknessOverlay,
     drawObstacles,
     drawPlayerR90,
     drawForcePod,

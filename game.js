@@ -203,7 +203,10 @@
   let subbossSpawned = false;
   let invaderSpawned = false;
   let lightFlashes = [];
-  let dayNightTime = 0; // Ciclo contínuo Dia <-> Noite
+  let dayNightTime = 0; // Ciclo contínuo Ambiente Claro <-> Ambiente Escuro
+  let scrollY = 0; // Deslocamento vertical (fases que sobem e descem!)
+  let verticalMode = 'level'; // 'level' | 'up' | 'down'
+  let verticalTimer = 11;
   let currentElement = 'none'; // 'none' | 'fire' | 'ice'
   let elementTimer = 14;
   // Eventos de Clima Espacial (Chuva de Meteoros, Tempestade Solar EMP, Poço Gravitacional)
@@ -335,14 +338,15 @@
     const roll = Math.random();
     const w = 52 + Math.floor(Math.random() * 26);
 
-    if (roll < 0.18) {
-      // 1. TÚNEL / CAVERNA SINUOSA (passagem fluida e navegável)
-      const segs = 5;
-      const segW = 68;
+    if (roll < 0.28) {
+      // 1. CAVERNA COMPRIDA SINUOSA (10 a 14 módulos contínuos subindo/descendo!)
+      const segs = 10 + Math.min(4, stageIndex);
+      const segW = 66;
       const gap = Math.max(142, 178 - stageIndex * 4);
-      let centerY = top + playable * (0.35 + Math.random() * 0.3);
+      const climbDir = verticalMode === 'up' ? -1 : verticalMode === 'down' ? 1 : (Math.random() < 0.5 ? -1 : 1);
+      let centerY = climbDir < 0 ? bot - gap * 0.65 - 24 : top + gap * 0.65 + 24;
       for (let s = 0; s < segs; s++) {
-        centerY += Math.sin(s * 0.85 + stageIndex) * 32;
+        centerY += climbDir * 24 + Math.sin(s * 0.72 + stageIndex) * 28;
         centerY = Math.max(top + gap * 0.55 + 14, Math.min(bot - gap * 0.55 - 14, centerY));
         const topH = Math.max(20, centerY - gap * 0.5 - top);
         const botY = centerY + gap * 0.5;
@@ -351,8 +355,8 @@
         obstacles.push({ x: ox, y: top, w: segW + 2, h: topH, fromTop: true, kind: 'cave', destructible: false, hp: 9999, hitFlash: 0 });
         obstacles.push({ x: ox, y: botY, w: segW + 2, h: botH, fromTop: false, kind: 'cave', destructible: false, hp: 9999, hitFlash: 0 });
       }
-      obstacleTimer = 5.4;
-    } else if (roll < 0.34) {
+      obstacleTimer = 8.4;
+    } else if (roll < 0.42) {
       // 2. PORTAS BLINDADAS QUE ABREM E FECHAM (duas folhas sincronizadas!)
       const half = playable * 0.5;
       const phase = Math.random() * Math.PI * 2;
@@ -524,19 +528,80 @@
     }
   }
 
-  function emitRadioactiveWave() {
-    const power = atoms + atomLives * 12 + atomReserve;
-    if (power <= 0) return;
-    const rad = Math.min(480, 170 + power * 6);
-    shockwaves.push({ x: player.x, y: player.y, r: 16, maxR: rad, color: power >= 12 ? '#a3e635' : '#38f2ff', alpha: 0.9 });
-    // Limpa tiros inimigos dentro da onda e danifica inimigos próximos
-    enemyBullets = enemyBullets.filter((eb) => Math.hypot(eb.x - player.x, eb.y - player.y) > rad);
+  // Explosão de Escudo: quando 1 escudo é quebrado, limpa TODOS os tiros inimigos e explode inimigos da tela!
+  function triggerShieldNova() {
+    shockwaves.push({ x: player.x, y: player.y, r: 18, maxR: 980, color: '#38f2ff', alpha: 1 });
+    addLightFlash(player.x, player.y, 320, '#38f2ff');
+    AudioFX.playExplosion(true);
+    if (!prefersReducedMotion) shakeTime = 0.32;
+    for (const eb of enemyBullets) {
+      if (Math.random() < 0.35) spawnExplosion(eb.x, eb.y, '#38f2ff', 3);
+    }
+    enemyBullets = [];
     for (const e of enemies) {
-      if (Math.hypot(e.x - player.x, e.y - player.y) <= rad) {
-        e.hp -= 12 + Math.min(40, power);
-        e.hitFlash = 0.2;
+      e.hp -= 55 + stageIndex * 18;
+      e.hitFlash = 0.25;
+    }
+    if (boss) {
+      boss.hp = Math.max(1, boss.hp - 75);
+      boss.hitFlash = 0.2;
+    }
+    spawnPopup(player.x, player.y - 36, '🛡️💥 EXPLOSÃO DE ESCUDO! TELA LIMPA!', '#38f2ff');
+  }
+
+  // Onda / Explosão Atômica: limpa tiros, causa dano massivo e VAPORIZA ATÉ AS BARREIRAS/OBSTÁCULOS!
+  function emitRadioactiveWave(vaporizeBarriers = false) {
+    const power = atoms + atomLives * 12 + atomReserve;
+    if (power <= 0 && !vaporizeBarriers) return;
+    const isAtomic = vaporizeBarriers || power >= 12;
+    const rad = isAtomic ? 1050 : Math.min(540, 200 + power * 8);
+    shockwaves.push({ x: player.x, y: player.y, r: 20, maxR: rad, color: isAtomic ? '#a3e635' : '#38f2ff', alpha: 1 });
+    addLightFlash(player.x, player.y, isAtomic ? 360 : 180, isAtomic ? '#a3e635' : '#38f2ff');
+
+    enemyBullets = isAtomic ? [] : enemyBullets.filter((eb) => Math.hypot(eb.x - player.x, eb.y - player.y) > rad);
+    for (const e of enemies) {
+      if (isAtomic || Math.hypot(e.x - player.x, e.y - player.y) <= rad) {
+        e.hp -= isAtomic ? (135 + Math.min(180, power * 5)) : (18 + Math.min(45, power));
+        e.hitFlash = 0.25;
       }
     }
+    if (isAtomic && boss) {
+      boss.hp = Math.max(1, boss.hp - (120 + Math.min(140, power * 4)));
+      boss.hitFlash = 0.22;
+    }
+    // Atômico limpa ATÉ AS BARREIRAS E OBSTÁCULOS DA TELA!
+    if (isAtomic && obstacles.length > 0) {
+      let cleared = 0;
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const ob = obstacles[i];
+        const cx = ob.x + ob.w * 0.5;
+        const cy = ob.y + ob.h * 0.5;
+        if (ob.kind !== 'cave' || Math.hypot(cx - player.x, cy - player.y) < 520) {
+          spawnExplosion(cx, cy, '#bef264', 14);
+          obstacles.splice(i, 1);
+          cleared++;
+        }
+      }
+      if (cleared > 0) {
+        spawnPopup(player.x, player.y - 52, `☢️💥 ATÔMICO VAPORIZOU ${cleared} BARREIRAS!`, '#bef264');
+      }
+    }
+  }
+
+  function triggerManualAtomicBomb() {
+    if (state !== 'playing') return;
+    if (atomLives > 0) {
+      atomLives--;
+    } else if (atoms >= 6) {
+      atoms -= 6;
+    } else {
+      spawnPopup(player.x, player.y - 30, '☢️ PRECISA 6 ÁTOMOS OU 1 VIDA ATÔMICA (Q)', '#94a3b8');
+      return;
+    }
+    AudioFX.playExplosion(true);
+    if (!prefersReducedMotion) shakeTime = 0.45;
+    emitRadioactiveWave(true);
+    updateHUD();
   }
 
   function addForcePodXP(amount) {
@@ -760,6 +825,9 @@
     stageIndex = idx;
     const st = currentStage();
     scrollX = 0;
+    scrollY = 0;
+    verticalMode = 'level';
+    verticalTimer = 11;
     stageTimer = 0;
     spawnTimer = 1.1;
     carrierTimer = 9;
@@ -1471,19 +1539,19 @@
     // Obstáculos sólidos (paredes, túneis, portas, pistões) tiram 1 vida direto!
     // Todo o resto (tiros, lasers, inimigos, chefes) desgasta primeiro o Escudo e depois a barra de casco (5-7 pts).
     if (!instantObstacleKill) {
-      // Proteção Externa absorve o golpe mas enfraquece!
+      // Proteção Externa absorve o golpe; quando 1 escudo quebra, gera EXPLOSÃO QUE LIMPA TUDO!
       if (outerShield > 0) {
         shieldIntegrity -= 55;
         if (shieldIntegrity <= 0) {
           outerShield = Math.max(0, outerShield - 1);
-          shieldIntegrity = outerShield > 0 ? 85 : 0;
-          spawnPopup(player.x, player.y - 30, '🛡️ ESCUDO QUEBROU!', '#ff9f1c');
+          shieldIntegrity = outerShield > 0 ? 100 : 0;
+          triggerShieldNova();
         } else {
           spawnPopup(player.x, player.y - 30, `🛡️ ESCUDO (${Math.round(shieldIntegrity)}%)`, '#38f2ff');
+          AudioFX.playHit();
+          if (!prefersReducedMotion) shakeTime = 0.22;
         }
-        player.invuln = 1.55;
-        AudioFX.playHit();
-        if (!prefersReducedMotion) shakeTime = 0.22;
+        player.invuln = 1.65;
         updateHUD();
         return;
       }
@@ -1507,13 +1575,14 @@
     spawnExplosion(player.x, player.y, '#38bdf8', 36);
     if (!prefersReducedMotion) shakeTime = 0.35;
 
-    // Vida Atômica (cada 12 átomos extras) salva antes de perder vida normal!
+    // Vida Atômica (cada 12 átomos extras) salva E dispara explosão atômica que limpa até barreiras!
     if (atomLives > 0) {
       atomLives--;
       atoms = MAX_ORBIT_ATOMS;
       lifeHp = maxLifeHp;
-      player.invuln = 2.2;
-      spawnPopup(player.x, player.y - 34, `☢️ VIDA ATÔMICA SALVOU! (${atomLives})`, '#bef264');
+      player.invuln = 2.4;
+      emitRadioactiveWave(true);
+      spawnPopup(player.x, player.y - 34, `☢️ VIDA ATÔMICA SALVOU E LIMPOU TUDO! (${atomLives})`, '#bef264');
       updateHUD();
       return;
     }
@@ -1650,7 +1719,27 @@
     const st = currentStage();
     scrollX += (boss ? 55 : 140) * dt;
     stageTimer += dt;
-    dayNightTime += dt * 0.14; // Ciclo contínuo Dia <-> Noite!
+    dayNightTime += dt * 0.16; // Ciclo contínuo Ambiente Claro <-> Ambiente Escuro!
+    // Navegação vertical dinâmica: a fase alterna entre avançar reto, SUBIR e DESCER!
+    if (!boss && !isBonusStage) {
+      verticalTimer -= dt;
+      if (verticalTimer <= 0) {
+        const modes = ['up', 'down', 'level'];
+        verticalMode = modes[Math.floor(Math.random() * modes.length)];
+        verticalTimer = 11 + Math.random() * 6;
+        if (verticalMode === 'up') spawnPopup(W * 0.5, 48, '⬆️ SUBIDA VERTICAL NA CAVERNA!', '#38bdf8');
+        else if (verticalMode === 'down') spawnPopup(W * 0.5, 48, '⬇️ MERGULHO PROFUNDO NO ABISMO!', '#c084fc');
+      }
+      const vDrift = verticalMode === 'up' ? -95 : verticalMode === 'down' ? 95 : 0;
+      scrollY += vDrift * dt;
+      if (vDrift !== 0) {
+        for (const s of stars) {
+          s.y = ((s.y - vDrift * dt * 0.38) % H + H) % H;
+        }
+      }
+    } else {
+      verticalMode = 'level';
+    }
     elementTimer -= dt;
     if (elementTimer <= 0) {
       elementTimer = 16;
@@ -2831,6 +2920,8 @@
     const dayFactor = (Math.sin(dayNightTime) + 1) * 0.5;
     Renderer.drawBackground(ctx, currentStage(), scrollX, stars, animTime, prefersReducedMotion, {
       dayFactor,
+      scrollY,
+      verticalMode,
       element: currentElement
     });
     Renderer.drawObstacles?.(ctx, obstacles, currentStage(), animTime);
@@ -3105,6 +3196,19 @@
     }
     ctx.restore();
 
+    // Camada de Ambiente Escuro com Farol Volumétrico da Nave + Indicador de Ambiente/Direção
+    if (state === 'playing') {
+      Renderer.drawDarknessOverlay?.(ctx, player, dayFactor);
+      ctx.save();
+      ctx.font = '700 11px Consolas, monospace';
+      ctx.textAlign = 'right';
+      const lightTag = dayFactor >= 0.42 ? '☀️ CLARO' : '🌑 ESCURO';
+      const dirTag = verticalMode === 'up' ? '⬆️ SUBINDO' : verticalMode === 'down' ? '⬇️ DESCENDO' : '➡️ AVANÇANDO';
+      ctx.fillStyle = dayFactor >= 0.42 ? '#fde047' : '#7dd3fc';
+      ctx.fillText(`${lightTag}  •  ${dirTag}  •  [Q] ATÔMICO`, W - 12, 22);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -3346,6 +3450,7 @@
     }
     if (e.key === 'F3') { e.preventDefault(); toggleWingman(); return; }
     if (e.key === 'e' || e.key === 'E') { e.preventDefault(); activateOverdrive(); return; }
+    if (e.key === 'q' || e.key === 'Q') { e.preventDefault(); triggerManualAtomicBomb(); return; }
     if (e.key === 'F4') { e.preventDefault(); cycleWeaponMode(); return; }
 
     if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); keys.up = true; }
