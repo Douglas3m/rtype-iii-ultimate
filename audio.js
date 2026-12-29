@@ -332,38 +332,84 @@ window.RTypeAudio = (() => {
     if (weaponMode === 'tesla') { playTeslaArc(pan); return; }
     if (weaponMode === 'railgun') { playRailgun(pan); return; }
 
-    if (whiteNoiseBuf) {
-      const click = ac.createBufferSource();
-      click.buffer = whiteNoiseBuf;
-      const cf = ac.createBiquadFilter();
-      cf.type = 'bandpass';
-      cf.frequency.setValueAtTime(heavy ? 1800 : 2500, now);
-      const cg = ac.createGain();
-      cg.gain.setValueAtTime(heavy ? 0.07 : 0.05, now);
-      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
-      click.connect(cf);
-      cf.connect(cg);
-      cg.connect(out);
-      click.start(now, Math.random() * 0.4, 0.03);
+    // 1. PANCADA SUB-GRAVE DE CANHÃO .50 / ARTILHARIA ESPACIAL (145Hz -> 34Hz)
+    const sub = ac.createOscillator();
+    const subGain = ac.createGain();
+    sub.type = 'sine';
+    const subStart = heavy ? 165 : (weaponMode === 'vortex' ? 130 : 148);
+    const subDur = heavy ? 0.17 : 0.13;
+    sub.frequency.setValueAtTime(subStart, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + subDur);
+    subGain.gain.setValueAtTime(heavy ? 0.34 : 0.27, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + subDur + 0.01);
+    sub.connect(subGain);
+    subGain.connect(out);
+    sub.start(now);
+    sub.stop(now + subDur + 0.02);
+
+    // 2. ESTRONDO BALÍSTICO PESADO (.50-cal Muzzle Blast com saturação quente)
+    if (brownNoiseBuf) {
+      const blast = ac.createBufferSource();
+      blast.buffer = brownNoiseBuf;
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.setValueAtTime(2.6, now);
+      lp.frequency.setValueAtTime(heavy ? 1450 : 1180, now);
+      lp.frequency.exponentialRampToValueAtTime(150, now + (heavy ? 0.16 : 0.12));
+      const bg = ac.createGain();
+      bg.gain.setValueAtTime(heavy ? 0.28 : 0.21, now);
+      bg.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.17 : 0.13));
+      blast.connect(lp);
+      if (satCurve) {
+        const sh = ac.createWaveShaper();
+        sh.curve = satCurve;
+        lp.connect(sh);
+        sh.connect(bg);
+      } else {
+        lp.connect(bg);
+      }
+      bg.connect(out);
+      blast.start(now, Math.random() * 0.5, 0.18);
     }
 
+    // 3. ESTALO METÁLICO DE FERROLHO / CULATRA DA NAVE
+    if (whiteNoiseBuf) {
+      const snap = ac.createBufferSource();
+      snap.buffer = whiteNoiseBuf;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.setValueAtTime(1.8, now);
+      bp.frequency.setValueAtTime(heavy ? 1350 : 1750, now);
+      const sg = ac.createGain();
+      sg.gain.setValueAtTime(heavy ? 0.13 : 0.095, now);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+      snap.connect(bp);
+      bp.connect(sg);
+      sg.connect(out);
+      snap.start(now, Math.random() * 0.4, 0.045);
+    }
+
+    // 4. ASSINATURA ESPACIAL DE PLASMA / CANHÃO ORBITAL (varia conforme o modo de arma!)
     const osc = ac.createOscillator();
     const filter = ac.createBiquadFilter();
     const gain = ac.createGain();
-    osc.type = heavy ? 'sawtooth' : 'triangle';
-    osc.frequency.setValueAtTime(heavy ? 640 : 820, now);
-    osc.frequency.exponentialRampToValueAtTime(heavy ? 150 : 210, now + (heavy ? 0.1 : 0.07));
+    osc.type = 'sawtooth';
+    const f0 = weaponMode === 'homing_laser' ? 760 : weaponMode === 'swarm' ? 420 : weaponMode === 'vortex' ? 260 : (heavy ? 320 : 380);
+    const f1 = weaponMode === 'homing_laser' ? 180 : 62;
+    const dur = heavy ? 0.15 : 0.11;
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(f1, now + dur);
     filter.type = 'lowpass';
-    filter.Q.setValueAtTime(4.0, now);
-    filter.frequency.setValueAtTime(2600, now);
-    filter.frequency.exponentialRampToValueAtTime(360, now + 0.08);
-    gain.gain.setValueAtTime(heavy ? 0.11 : 0.085, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.11 : 0.075));
+    filter.Q.setValueAtTime(3.2, now);
+    filter.frequency.setValueAtTime(weaponMode === 'homing_laser' ? 2200 : 1350, now);
+    filter.frequency.exponentialRampToValueAtTime(220, now + dur);
+    gain.gain.setValueAtTime(heavy ? 0.14 : 0.105, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(out);
     osc.start(now);
-    osc.stop(now + 0.12);
+    osc.stop(now + dur + 0.01);
   }
 
   function playTeslaArc(pan = 0) {

@@ -53,14 +53,17 @@ window.RTypeShip3D = (() => {
     const armor = Math.max(0, Math.min(4, armorTier));
     const s = isWingman ? 0.84 : 1.0;
 
-    const isShadow = shipClass === 'shadow' && !isWingman;
-    const isTitan = shipClass === 'titan' && !isWingman;
+    const isShadow   = shipClass === 'shadow' && !isWingman;
+    const isTitan    = shipClass === 'titan' && !isWingman;
+    const isValkyrie = shipClass === 'valkyrie' && !isWingman;
+    const isNova     = shipClass === 'nova' && !isWingman;
+    const isPhantom  = shipClass === 'phantom' && !isWingman;
 
-    const noseX = (31 + Math.min(form, 6) * 1.4) * s * (isShadow ? 1.18 : isTitan ? 0.94 : 1.0);
-    const tailX = (-21 - Math.min(form, 6) * 1.0) * s * (isTitan ? 1.1 : 1.0);
-    const wingY = (17 + Math.min(form, 6) * 1.8) * s * (isShadow ? 1.12 : isTitan ? 1.22 : 1.0);
-    const bodyY = (6.8 + armor * 0.55) * s * (isShadow ? 0.82 : isTitan ? 1.32 : 1.0);
-    const depthZ = (7.4 + armor * 0.5) * s * (isTitan ? 1.2 : 1.0);
+    const noseX = (31 + Math.min(form, 6) * 1.4) * s * (isShadow || isPhantom ? 1.2 : isValkyrie ? 1.12 : isTitan || isNova ? 0.96 : 1.0);
+    const tailX = (-21 - Math.min(form, 6) * 1.0) * s * (isTitan || isNova ? 1.12 : 1.0);
+    const wingY = (17 + Math.min(form, 6) * 1.8) * s * (isValkyrie ? 1.28 : isTitan || isPhantom ? 1.22 : isShadow ? 1.12 : 1.0);
+    const bodyY = (6.8 + armor * 0.55) * s * (isShadow || isPhantom ? 0.8 : isTitan || isNova ? 1.3 : 1.0);
+    const depthZ = (7.4 + armor * 0.5) * s * (isTitan || isNova ? 1.22 : 1.0);
 
     const verts = [
       [noseX, 0, 0.4],                    // 0: ponta do canhão Wave Cannon
@@ -177,6 +180,57 @@ window.RTypeShip3D = (() => {
           [tailX * 0.85, side * (bodyY + 1.5), -1.0]
         );
         faces.push({ idx: [b, b + 1, b + 2], mat: 'armor', doubleSided: true });
+      }
+    }
+
+    // Geometria exclusiva da RX-200 Valkyrie (asas angélicas duplas + lanças de mísseis frontais)
+    if (isValkyrie) {
+      for (const side of [-1, 1]) {
+        const b = verts.length;
+        verts.push(
+          [noseX * 0.88, side * (bodyY + 2.5), 1.8],
+          [noseX * 0.15, side * wingY * 1.18, 3.2],
+          [tailX * 0.95, side * wingY * 1.08, -1.2],
+          [tailX * 0.45, side * bodyY * 0.85, 2.0]
+        );
+        faces.push(
+          { idx: [b, b + 1, b + 3], mat: 'accent', doubleSided: true },
+          { idx: [b + 1, b + 2, b + 3], mat: 'stripe', doubleSided: true }
+        );
+      }
+    }
+
+    // Geometria exclusiva da RX-300 Hyperion Nova (pinças solares dianteiras + estabilizador triplo)
+    if (isNova) {
+      for (const side of [-1, 1]) {
+        const b = verts.length;
+        verts.push(
+          [noseX * 1.16, side * (bodyY * 0.95), 0.8],
+          [noseX * 0.4, side * (bodyY * 1.45), 2.8],
+          [tailX * 0.8, side * wingY * 1.15, 2.2]
+        );
+        faces.push({ idx: [b, b + 1, b + 2], mat: 'armor', doubleSided: true });
+      }
+      // Crista dorsal solar
+      const c = verts.length;
+      verts.push([noseX * 0.3, 0, depthZ * 1.75], [tailX * 0.9, 0, depthZ * 1.65], [tailX * 0.5, 0, depthZ * 0.7]);
+      faces.push({ idx: [c, c + 1, c + 2], mat: 'accent', doubleSided: true });
+    }
+
+    // Geometria exclusiva da RX-999 Phantom Omega (lâminas quânticas flutuantes em X-Delta!)
+    if (isPhantom) {
+      for (const side of [-1, 1]) {
+        const b = verts.length;
+        verts.push(
+          [noseX * 0.92, side * (wingY * 0.65), 3.6],
+          [noseX * 0.08, side * (wingY * 1.32), 4.4],
+          [tailX * 0.88, side * (wingY * 0.92), -2.4],
+          [tailX * 0.2, side * (wingY * 0.58), 2.2]
+        );
+        faces.push(
+          { idx: [b, b + 1, b + 3], mat: 'canopy', doubleSided: true },
+          { idx: [b + 1, b + 2, b + 3], mat: 'accent', doubleSided: true }
+        );
       }
     }
 

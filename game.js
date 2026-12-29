@@ -158,10 +158,14 @@
   let selectedForce = 'round';
   let selectedShip = 'r90'; // 'r90' | 'shadow' | 'titan'
   const SHIP_CLASSES = {
-    r90:    { name: 'R-90 RAGNAROK', speedMult: 1.0,  dmgMult: 1.0,  fireRateMult: 1.0,  startArmor: 0, startShield: 1, startBits: 0, maxLifeHp: 6 },
-    shadow: { name: 'R-99 SHADOW',   speedMult: 1.22, dmgMult: 0.96, fireRateMult: 1.14, startArmor: 0, startShield: 1, startBits: 0, maxLifeHp: 5 },
-    titan:  { name: 'R-100 TITAN',   speedMult: 0.92, dmgMult: 1.16, fireRateMult: 0.96, startArmor: 1, startShield: 2, startBits: 1, maxLifeHp: 7 }
+    r90:      { name: 'R-90 RAGNAROK',     speedMult: 1.0,  dmgMult: 1.0,  fireRateMult: 1.0,  startArmor: 0, startShield: 1, startBits: 0, startPods: 1, startMissiles: false, maxLifeHp: 6 },
+    shadow:   { name: 'R-99 SHADOW',       speedMult: 1.22, dmgMult: 0.96, fireRateMult: 1.14, startArmor: 0, startShield: 1, startBits: 0, startPods: 1, startMissiles: false, maxLifeHp: 5 },
+    titan:    { name: 'R-100 TITAN',       speedMult: 0.92, dmgMult: 1.16, fireRateMult: 0.96, startArmor: 1, startShield: 2, startBits: 1, startPods: 1, startMissiles: false, maxLifeHp: 7 },
+    valkyrie: { name: 'RX-200 VALKYRIE',   speedMult: 1.12, dmgMult: 1.08, fireRateMult: 1.08, startArmor: 1, startShield: 2, startBits: 1, startPods: 1, startMissiles: true,  maxLifeHp: 6 },
+    nova:     { name: 'RX-300 HYPERION',   speedMult: 1.04, dmgMult: 1.24, fireRateMult: 1.02, startArmor: 1, startShield: 2, startBits: 1, startPods: 2, startMissiles: false, maxLifeHp: 7 },
+    phantom:  { name: 'RX-999 PHANTOM',    speedMult: 1.28, dmgMult: 1.18, fireRateMult: 1.18, startArmor: 1, startShield: 2, startBits: 2, startPods: 1, startMissiles: true,  maxLifeHp: 6 }
   };
+  let shotCounter = 0; // Contador de disparos para armas acumulativas exclusivas das naves!
   let maxLifeHp = 6; // Cada vida possui 5 a 7 pontos de casco antes de cair!
   let lifeHp = 6;
   let bitsCount = 0; // Até 2 Bits Orbitais Clássicos (bloqueiam tiros + atiram lasers!)
@@ -843,18 +847,19 @@
     wingman.active = false;
     player.speedLevel = 2;
     player.armorTier = sc.startArmor;
-    player.hasMissiles = false;
+    player.hasMissiles = Boolean(sc.startMissiles);
     player.beamMode = 'mega';
     player.charge = 0;
     player.hyperTimer = 0;
     player.overheatTimer = 0;
+    shotCounter = 0;
 
     force.type = selectedForce;
     force.weapon = 'none';
     force.level = 1;
     force.podLevel = 1;
     force.podXp = 0;
-    force.podCount = 1;
+    force.podCount = sc.startPods || 1;
 
     menuOverlay.hidden = true;
     state = 'playing';
@@ -1256,6 +1261,83 @@
       }
     }
 
+    // PODERES ACUMULATIVOS & TELEGUIADOS EXCLUSIVOS DAS 3 NOVAS NAVES ELITE!
+    shotCounter++;
+    if (selectedShip === 'valkyrie') {
+      // RX-200 VALKYRIE: Salva acumulativa de 2 -> 4 -> 6 mísseis teleguiados prismáticos!
+      if (shotCounter % 2 === 0) {
+        const mCount = sForm >= 5 ? 6 : sForm >= 3 ? 4 : 2;
+        for (let k = 0; k < mCount; k++) {
+          const spreadY = ((k / Math.max(1, mCount - 1)) - 0.5) * 44;
+          bullets.push({
+            x: player.x + 12,
+            y: player.y + spreadY * 0.45,
+            vx: 310,
+            vy: spreadY * 5.2,
+            w: 14,
+            h: 4.5,
+            damage: Math.round(baseDmg * 0.85),
+            pierce: false,
+            homing: true,
+            color: '#facc15',
+            core: '#ffffff'
+          });
+        }
+      }
+    } else if (selectedShip === 'nova') {
+      // RX-300 HYPERION NOVA: Arco Tesla automático cumulativo + Feixe Solar Perfurante a cada 5 tiros!
+      if (enemies.length > 0) {
+        const maxChain = 2 + Math.floor(sForm / 2);
+        const chain = enemies
+          .filter((e) => e.x > player.x - 20 && e.x < W)
+          .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))
+          .slice(0, maxChain);
+        let px = player.x + 26, py = player.y;
+        for (const ct of chain) {
+          if (Math.hypot(ct.x - px, ct.y - py) < 340) {
+            teslaBeams.push({ x1: px, y1: py, x2: ct.x, y2: ct.y, life: 0.14, color: '#fde047' });
+            ct.hp -= Math.round(baseDmg * 0.72);
+            ct.hitFlash = 0.14;
+            px = ct.x; py = ct.y;
+          }
+        }
+      }
+      if (shotCounter % 5 === 0) {
+        bullets.push({
+          x: player.x + 30,
+          y: player.y,
+          vx: 880,
+          vy: 0,
+          w: 64 + sForm * 6,
+          h: 14 + sForm,
+          damage: Math.round(baseDmg * 2.4),
+          pierce: true,
+          color: '#fb923c',
+          core: '#fef08a'
+        });
+        addLightFlash(player.x + 48, player.y, 120, '#fb923c');
+      }
+    } else if (selectedShip === 'phantom') {
+      // RX-999 PHANTOM OMEGA: Feixes Laser Quânticos Teleguiados acumulativos (2 -> 3 -> 4 feixes)!
+      const qCount = sForm >= 5 ? 4 : sForm >= 3 ? 3 : 2;
+      for (let q = 0; q < qCount; q++) {
+        const ang = (currentAimTarget ? currentAimAngle : 0) + ((q / Math.max(1, qCount - 1)) - 0.5) * 0.42;
+        bullets.push({
+          x: player.x + 18,
+          y: player.y,
+          vx: Math.cos(ang) * 760,
+          vy: Math.sin(ang) * 760,
+          w: 18,
+          h: 4,
+          damage: Math.round(baseDmg * 0.88),
+          pierce: false,
+          homing: true,
+          color: '#c084fc',
+          core: '#38f2ff'
+        });
+      }
+    }
+
     fireForceWeapon();
   }
 
@@ -1287,7 +1369,8 @@
     const comboMult = Math.min(4.0, 1 + Math.floor(comboCount / 4) * 0.25);
     score += Math.round(baseScore * (perks.scoreMult || 1) * comboMult);
     if (overdriveTimer <= 0) {
-      overdriveMeter = Math.min(100, overdriveMeter + 7.5);
+      const odGain = selectedShip === 'valkyrie' ? 10.5 : 7.5;
+      overdriveMeter = Math.min(100, overdriveMeter + odGain);
     }
   }
 
@@ -1619,6 +1702,13 @@
     // DANO NÃO LETAL (tiros, lasers, inimigos comuns, subchefes):
     // Diminui primeiro o Escudo Externo e depois os 5 a 7 pontos da barra de casco (lifeHp) antes de perder 1 vida!
     if (!isLethal) {
+      // RX-999 PHANTOM OMEGA: 22% de chance de Fase Quântica (desvia sem sofrer dano!)
+      if (selectedShip === 'phantom' && Math.random() < 0.22) {
+        player.invuln = 0.55;
+        spawnPopup(player.x, player.y - 30, '👻 FASE QUÂNTICA! DESVIOU!', '#c084fc');
+        addLightFlash(player.x, player.y, 90, '#c084fc');
+        return;
+      }
       if (outerShield > 0) {
         shieldIntegrity -= 55;
         if (shieldIntegrity <= 0) {
