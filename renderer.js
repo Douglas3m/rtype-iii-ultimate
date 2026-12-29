@@ -3,7 +3,7 @@ window.RTypeRenderer = (() => {
   const W = 960;
   const H = 540;
 
-  function drawBackground(ctx, st, scrollX, stars, time, prefersReducedMotion) {
+  function drawBackground(ctx, st, scrollX, stars, time, prefersReducedMotion, envState = null) {
     // 1. Espaço Profundo Realista Pré-Assado (iGPU Friendly)
     if (window.RTypeSpaceBG) {
       window.RTypeSpaceBG.draw(ctx, st);
@@ -14,6 +14,53 @@ window.RTypeRenderer = (() => {
       grad.addColorStop(1, st.bgTop);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
+    }
+
+    // 1B. Ciclo Cinematográfico DIA / NOITE + Atmosfera FOGO / GELO (custo mínimo em iGPU!)
+    if (envState) {
+      // Dia (0..1): luminosidade solar dourada/azul suave no topo; Noite: contraste profundo
+      const day = envState.dayFactor || 0;
+      if (day > 0.05) {
+        ctx.save();
+        ctx.fillStyle = `rgba(96, 175, 255, ${(day * 0.14).toFixed(3)})`;
+        ctx.fillRect(0, 0, W, H);
+        // Sol / Estrela luminosa visível durante o Dia
+        const sunY = 78 + (1 - day) * 140;
+        ctx.fillStyle = `rgba(255, 245, 200, ${(day * 0.35).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(W * 0.82, sunY, 52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 255, 240, ${(day * 0.72).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(W * 0.82, sunY, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = 'rgba(2, 4, 14, 0.22)';
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      // Clima Elementar: FOGO (brasas incandescentes) ou GELO (cristais criogênicos)
+      const elem = envState.element || 'none';
+      if (elem === 'fire') {
+        ctx.fillStyle = 'rgba(234, 88, 12, 0.10)';
+        ctx.fillRect(0, 0, W, H);
+        for (let k = 0; k < 18; k++) {
+          const ex = ((W - ((time * (95 + k * 7) + k * 83) % (W + 40))) + W + 40) % (W + 40) - 20;
+          const ey = H - ((time * (45 + k * 4) + k * 59) % H);
+          ctx.fillStyle = k % 2 === 0 ? '#fb923c' : '#fde047';
+          ctx.fillRect(ex, ey, 3, 3);
+        }
+      } else if (elem === 'ice') {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.10)';
+        ctx.fillRect(0, 0, W, H);
+        for (let k = 0; k < 20; k++) {
+          const ix = ((W - ((time * (80 + k * 6) + k * 71) % (W + 40))) + W + 40) % (W + 40) - 20;
+          const iy = (time * (36 + k * 3) + k * 47) % H;
+          ctx.fillStyle = k % 2 === 0 ? '#e0f2fe' : '#7dd3fc';
+          ctx.fillRect(ix, iy, 3, 3);
+        }
+      }
     }
 
     // 4. Camada Mode 7 / HDMA por tema da fase
@@ -396,6 +443,105 @@ window.RTypeRenderer = (() => {
   }
 
   function drawEnemy(ctx, e, player, time, render3D = false) {
+    // Aura de Fúria Progressiva quando inimigo está perto da morte (< 55% HP)!
+    if (e.maxHp && e.hp < e.maxHp * 0.55) {
+      const rage = 1 - Math.max(0, e.hp / e.maxHp);
+      ctx.save();
+      ctx.strokeStyle = rage > 0.72 ? '#ff3b6b' : '#f97316';
+      ctx.globalAlpha = 0.38 + Math.sin(time * (10 + rage * 14)) * 0.25;
+      ctx.lineWidth = 2 + rage * 2;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, (e.r || e.radius || 18) + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Mini barra de vida para inimigos Grandes / Fortes / Spawners
+    if ((e.type === 'titan_heavy' || e.type === 'spawner_carrier') && e.maxHp) {
+      const bw = 54;
+      const pct = Math.max(0, Math.min(1, e.hp / e.maxHp));
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillRect(e.x - bw / 2, e.y - (e.r || e.radius || 28) - 12, bw, 5);
+      ctx.fillStyle = pct < 0.35 ? '#ff3b6b' : '#fb923c';
+      ctx.fillRect(e.x - bw / 2, e.y - (e.r || e.radius || 28) - 12, bw * pct, 5);
+    }
+
+    // Cobra Biomecânica Articulada (cabeça + segmentos ondulantes estilo R-Type!)
+    if (e.type === 'snake') {
+      ctx.save();
+      const segs = e.segments || [];
+      for (let i = segs.length - 1; i >= 0; i--) {
+        const s = segs[i];
+        const sr = Math.max(7, (e.r || 16) * (0.88 - i * 0.05));
+        ctx.fillStyle = i % 2 === 0 ? '#15803d' : '#166534';
+        ctx.strokeStyle = '#a3e635';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, sr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#bef264';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, sr * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Cabeça da Cobra com olhos brilhantes e mandíbulas
+      ctx.translate(e.x, e.y);
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#22c55e';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, (e.r || 16) * 1.2, (e.r || 16) * 0.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(-6, -5, 3.2, 0, Math.PI * 2);
+      ctx.arc(-6, 5, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Subchefe (Mid-Boss) com casco reforçado e barra de vida flutuante
+    if (e.type === 'subboss') {
+      if (render3D && window.RTypeEnemies3D) {
+        window.RTypeEnemies3D.drawBoss3D(ctx, {
+          x: e.x, y: e.y, r: e.r || 36, hp: e.hp, maxHp: e.maxHp || e.hp,
+          color: e.color || '#f97316', accent: '#fde047', hitFlash: e.hitFlash
+        }, time);
+      } else {
+        ctx.save();
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#ea580c';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r || 36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Mini barra de vida sobre o Subchefe
+      const bw = 68;
+      const pct = Math.max(0, Math.min(1, e.hp / (e.maxHp || 1)));
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillRect(e.x - bw / 2, e.y - (e.r || 36) - 14, bw, 6);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(e.x - bw / 2, e.y - (e.r || 36) - 14, bw * pct, 6);
+      return;
+    }
+
+    // Escudo frontal blindado no inimigo 'shielded'
+    if (e.type === 'shielded') {
+      ctx.save();
+      ctx.strokeStyle = '#38f2ff';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(e.x - 4, e.y, (e.r || 20) + 5, Math.PI * 0.65, Math.PI * 1.35);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if (render3D && window.RTypeEnemies3D) {
       window.RTypeEnemies3D.drawEnemy3D(ctx, e, time);
       return;
@@ -518,6 +664,18 @@ window.RTypeRenderer = (() => {
   }
 
   function drawBoss(ctx, boss, time, render3D = false) {
+    // Aura incandescente de Fúria Progressiva do Chefão conforme se aproxima da morte!
+    if (boss.maxHp && boss.hp < boss.maxHp * 0.6) {
+      const rage = 1 - Math.max(0, boss.hp / boss.maxHp);
+      ctx.save();
+      ctx.strokeStyle = rage > 0.75 ? '#ff3b6b' : '#f97316';
+      ctx.globalAlpha = 0.32 + Math.sin(time * (8 + rage * 16)) * 0.25;
+      ctx.lineWidth = 3 + rage * 4;
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, (boss.r || boss.radius || 56) + 12 + rage * 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (render3D && window.RTypeEnemies3D) {
       window.RTypeEnemies3D.drawBoss3D(ctx, boss, time);
       return;
@@ -691,11 +849,99 @@ window.RTypeRenderer = (() => {
     for (let i = 0; i < obstacles.length; i++) {
       const ob = obstacles[i];
       ctx.save();
+
+      // Canhão de Laser Fixo (carrega linha de mira amarela -> dispara feixe letal contínuo!)
+      if (ob.kind === 'laser_cannon') {
+        const cy = ob.fromTop ? ob.y + ob.h : ob.y;
+        const cx = ob.x + ob.w * 0.5;
+        // Base blindada do canhão
+        ctx.fillStyle = ob.hitFlash > 0 ? '#ffffff' : '#334155';
+        ctx.strokeStyle = ob.firing ? '#ff3b6b' : '#facc15';
+        ctx.lineWidth = 2;
+        ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+        ctx.strokeRect(ob.x, ob.y, ob.w, ob.h);
+
+        // Boca do canhão
+        ctx.fillStyle = ob.firing ? '#ff3b6b' : ob.charging ? '#fde047' : '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        const beamLen = ob.beamLen || 420;
+        const dirY = ob.fromTop ? 1 : -1;
+        if (ob.firing) {
+          ctx.fillStyle = 'rgba(255, 59, 107, 0.45)';
+          ctx.fillRect(cx - 11, ob.fromTop ? cy : cy - beamLen, 22, beamLen);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(cx - 3.5, ob.fromTop ? cy : cy - beamLen, 7, beamLen);
+        } else if (ob.charging) {
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx, cy + dirY * beamLen);
+          ctx.stroke();
+        }
+        ctx.restore();
+        continue;
+      }
+
+      // Portas Blindadas que Abrem e Fecham (duas folhas metálicas com semáforo de abertura!)
+      if (ob.kind === 'blast_door') {
+        const doorCol = ob.openRatio > 0.55 ? '#34d399' : ob.openRatio > 0.2 ? '#facc15' : '#ff3b6b';
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = doorCol;
+        ctx.lineWidth = 2;
+        ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+        ctx.strokeRect(ob.x + 1, ob.y + 1, ob.w - 2, ob.h - 2);
+        // Listras de comporta + luz indicadora
+        ctx.fillStyle = doorCol;
+        const edgeY = ob.fromTop ? ob.y + ob.h - 7 : ob.y + 2;
+        ctx.fillRect(ob.x + 4, edgeY, ob.w - 8, 5);
+        ctx.restore();
+        continue;
+      }
+
+      // Barreira Laser Pulsante (avisa -> dispara -> desliga em ciclos!)
+      if (ob.kind === 'laser_gate') {
+        const active = ob.laserOn;
+        const warn = ob.laserWarn;
+        // Emissores no teto e chão
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(ob.x, ob.y, ob.w, 14);
+        ctx.fillRect(ob.x, ob.y + ob.h - 14, ob.w, 14);
+        ctx.fillStyle = active ? '#ff3b6b' : warn ? '#facc15' : '#38bdf8';
+        ctx.fillRect(ob.x + 6, ob.y + 10, ob.w - 12, 4);
+        ctx.fillRect(ob.x + 6, ob.y + ob.h - 14, ob.w - 12, 4);
+
+        if (active) {
+          ctx.fillStyle = 'rgba(255, 59, 107, 0.42)';
+          ctx.fillRect(ob.x + 4, ob.y + 14, ob.w - 8, ob.h - 28);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(ob.x + ob.w * 0.5 - 2, ob.y + 14, 4, ob.h - 28);
+        } else if (warn) {
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          ctx.moveTo(ob.x + ob.w * 0.5, ob.y + 14);
+          ctx.lineTo(ob.x + ob.w * 0.5, ob.y + ob.h - 14);
+          ctx.stroke();
+        }
+        ctx.restore();
+        continue;
+      }
+
       const grad = ctx.createLinearGradient(ob.x, ob.y, ob.x, ob.y + ob.h);
       if (ob.destructible) {
         grad.addColorStop(0, ob.hitFlash > 0 ? '#ffffff' : '#b45309');
         grad.addColorStop(0.5, '#78350f');
         grad.addColorStop(1, '#451a03');
+      } else if (ob.kind === 'piston') {
+        grad.addColorStop(0, '#64748b');
+        grad.addColorStop(0.5, '#334155');
+        grad.addColorStop(1, '#0f172a');
       } else {
         grad.addColorStop(0, '#334155');
         grad.addColorStop(0.45, st.wallColor || '#1e293b');
@@ -704,8 +950,8 @@ window.RTypeRenderer = (() => {
       ctx.fillStyle = grad;
       ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
 
-      // Borda metálica iluminada (realismo de luz direcional)
-      ctx.strokeStyle = ob.destructible ? '#facc15' : (st.wallAccent || '#38bdf8');
+      // Borda metálica iluminada
+      ctx.strokeStyle = ob.destructible ? '#facc15' : ob.kind === 'piston' ? '#fb923c' : (st.wallAccent || '#38bdf8');
       ctx.lineWidth = 2;
       ctx.strokeRect(ob.x + 1, ob.y + 1, ob.w - 2, ob.h - 2);
 
@@ -714,7 +960,7 @@ window.RTypeRenderer = (() => {
       ctx.fillRect(ob.x + 2, ob.y + 2, ob.w - 4, 4);
 
       // Faixas de alerta estilo arcade R-Type nas extremidades
-      ctx.fillStyle = ob.destructible ? '#fde047' : '#f59e0b';
+      ctx.fillStyle = ob.destructible ? '#fde047' : ob.kind === 'piston' ? '#ef4444' : '#f59e0b';
       const stripeY = ob.fromTop ? ob.y + ob.h - 9 : ob.y + 3;
       for (let sx = ob.x + 6; sx < ob.x + ob.w - 8; sx += 14) {
         ctx.fillRect(sx, stripeY, 7, 5);
