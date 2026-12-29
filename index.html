@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>R-TYPE III: Ultimate 3D Edition</title>
+  <link rel="icon" type="image/png" href="build/icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="audio.js"></script>
+  <script defer src="spacebg.js"></script>
+  <script defer src="ship3d.js"></script>
+  <script defer src="enemies3d.js"></script>
+  <script defer src="stages.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <main class="arcade-shell">
+    <!-- Barra HUD Superior Enxuta (só contagens essenciais + Mais + Pausar) -->
+    <header class="top-hud" aria-label="Status da missão">
+      <div class="hud-cluster">
+        <div class="hud-item">
+          <span class="hud-lbl">1UP</span>
+          <span class="hud-val" id="hud-score">000000</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-lbl">VIDAS</span>
+          <span class="hud-val lives" id="hud-lives">▲▲▲</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-lbl">FASE</span>
+          <span class="hud-val" id="hud-stage">01 / ∞</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-lbl">ESCUDO</span>
+          <span class="hud-val shield-tag" id="hud-shield">🛡️ 1 (100%)</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-lbl">ÁTOMOS</span>
+          <span class="hud-val atoms-tag" id="hud-atoms">⚛️ 3</span>
+        </div>
+      </div>
+
+      <div class="hud-cluster hud-controls">
+        <button type="button" class="hud-btn" id="btn-toggle-hud" aria-expanded="false" aria-controls="hud-drawer" title="Abrir armas, aliada, cores e som">
+          ☰ Mais
+        </button>
+        <button type="button" class="hud-btn" id="btn-pause" title="Pausar e Salvar (Esc)">
+          Pausar
+        </button>
+      </div>
+    </header>
+
+    <!-- Painel Retrátil (Mais) -->
+    <div class="hud-drawer" id="hud-drawer" hidden>
+      <div class="hud-drawer-stats">
+        <div class="hud-item">
+          <span class="hud-lbl">FORCE</span>
+          <span class="hud-val force-tag" id="hud-force">ROUND NV1</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-lbl">ARMA</span>
+          <span class="hud-val" id="hud-weapon">PADRÃO</span>
+        </div>
+      </div>
+      <div class="hud-drawer-actions">
+        <button type="button" class="hud-btn wingman-btn" id="btn-wingman" title="Ativar/Desativar Nave Aliada Bot (F3)">
+          🤖 Aliada: OFF (F3)
+        </button>
+        <button type="button" class="hud-btn weapon-mode-btn" id="btn-weapon-mode" title="Trocar sistema de arma especial (F4)">
+          ⚔️ Padrão
+        </button>
+        <button type="button" class="hud-btn" id="btn-mode-beam" title="Alternar Mega/Hyper Wave (X)">
+          Modo: MEGA
+        </button>
+        <button type="button" class="hud-btn save-btn" id="btn-save-game" title="Salvar progresso atual">
+          💾 Salvar
+        </button>
+        <button type="button" class="hud-btn" id="btn-toggle-3d" title="Alternar 3D / 2D clássico">
+          🧊 3D: ON
+        </button>
+        <button type="button" class="hud-btn" id="btn-colors-hud" title="Personalizar cores da R-90 3D">
+          🎨 Cores
+        </button>
+        <button type="button" class="hud-btn" id="btn-music-dialog-hud" title="Volume Boost até 300% e Trilha">
+          🔊 Som 300%
+        </button>
+        <button type="button" class="hud-btn" id="btn-music" title="Ligar/Desligar música">
+          Música: ON
+        </button>
+        <button type="button" class="hud-btn" id="btn-mute" title="Alternar áudio geral">
+          Som: ON
+        </button>
+      </div>
+    </div>
+
+    <!-- Palco 16:9 responsivo -->
+    <div class="stage-viewport">
+      <canvas id="game-canvas" width="960" height="540" aria-label="Tela do jogo R-Type III"></canvas>
+
+      <!-- Banner de Fase / Alerta de Chefe -->
+      <div class="stage-banner" id="stage-banner" hidden aria-live="polite">
+        <span class="stage-banner-sub" id="stage-banner-sub">R-90 RAGNAROK • LANÇAMENTO</span>
+        <strong class="stage-banner-title" id="stage-banner-title">FASE 01 • CATAPULTA ORBITAL</strong>
+      </div>
+
+      <!-- Barra de Chefe -->
+      <div class="boss-bar-wrap" id="boss-bar-wrap" hidden>
+        <div class="boss-bar-top">
+          <span id="boss-name">NECROSAUR CORE</span>
+          <span id="boss-hp-pct">100%</span>
+        </div>
+        <div class="boss-track">
+          <div class="boss-fill" id="boss-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Barra Inferior Clássica R-Type (BEAM / FORCE / SPEED) -->
+    <footer class="bottom-hud" aria-label="Medidor de Wave Cannon">
+      <div class="beam-group">
+        <span class="beam-label" id="beam-mode-label">MEGA BEAM</span>
+        <div class="beam-track">
+          <div class="beam-fill" id="beam-fill"></div>
+          <div class="beam-divider"></div>
+        </div>
+        <span class="beam-status" id="beam-status">PRONTO</span>
+      </div>
+      <div class="meta-group">
+        <span class="meta-pill">SPD: <strong id="hud-speed">2</strong></span>
+        <span class="meta-pill">MÍSSEIS: <strong id="hud-missiles">OFF</strong></span>
+        <span class="meta-pill">FORCE: <strong id="hud-force-state">ACOPLADO</strong></span>
+      </div>
+    </footer>
+
+    <!-- Menu Inicial & Seleção de Force Pod -->
+    <section class="menu-overlay" id="menu-overlay" aria-label="Menu principal e seleção de Force Pod">
+      <div class="menu-card">
+        <p class="menu-eyebrow">R-90 RAGNAROK • ULTIMATE 3D EDITION • FASES INFINITAS ∞</p>
+        <h1 class="menu-title">R-TYPE <span>III</span></h1>
+        <p class="menu-subtitle">THE THIRD LIGHTNING • 3D + BOT ALIADA + ARSENAL EXPANDIDO</p>
+
+        <div class="force-selector" role="radiogroup" aria-label="Escolha seu Force Pod">
+          <button type="button" class="force-card active" data-force="round">
+            <span class="force-dot round"></span>
+            <strong>ROUND FORCE</strong>
+            <small>Equilibrado • Lasers duplos, ricochetes e ondas no solo</small>
+          </button>
+          <button type="button" class="force-card" data-force="shadow">
+            <span class="force-dot shadow"></span>
+            <strong>SHADOW FORCE</strong>
+            <small>Tático • Espelha a nave com drones e tiros teleguiados</small>
+          </button>
+          <button type="button" class="force-card" data-force="cyclone">
+            <span class="force-dot cyclone"></span>
+            <strong>CYCLONE FORCE</strong>
+            <small>Ofensivo • Vórtice giratório e anéis de plasma</small>
+          </button>
+        </div>
+
+        <div class="mode-row">
+          <button type="button" class="mode-btn" data-mode="normal">Campanha (6 Fases)</button>
+          <button type="button" class="mode-btn active" data-mode="endless">Modo Infinito ∞</button>
+          <button type="button" class="mode-btn" data-mode="advanced" id="btn-advanced-mode">Modo Avançado</button>
+        </div>
+
+        <div class="menu-actions">
+          <button type="button" class="btn-continue-saved" id="btn-continue-saved" hidden>
+            ▶ Continuar Salvo
+          </button>
+          <button type="button" class="btn-primary" id="btn-start" autofocus>
+            Lançar R-90 Ragnarok
+          </button>
+          <button type="button" class="btn-secondary" id="btn-open-colors">
+            🎨 Cores &amp; 3D
+          </button>
+          <button type="button" class="btn-secondary" id="btn-music-dialog">
+            🔊 Som 300%
+          </button>
+          <button type="button" class="btn-secondary" id="btn-help">
+            Controles
+          </button>
+        </div>
+
+        <p class="menu-footer">
+          Recorde: <strong id="menu-highscore">0</strong> • Z: Tiro • Espaço: Beam • X: Mega/Hyper • C/Shift: Force • F3: Bot Aliada • F4: Trocar Arma
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Diálogo: Controles e Sistemas -->
+  <dialog id="help-dialog" class="arcade-dialog" aria-labelledby="help-title" closedby="any">
+    <h1 id="help-title">Sistemas da R-90 Ragnarok 3D</h1>
+    <ul class="help-list">
+      <li><strong>Mover:</strong> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> ou <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>.</li>
+      <li><strong>Tiro (<kbd>Z</kbd>) &amp; Wave Cannon (<kbd>Espaço</kbd>):</strong> <kbd>Z</kbd> dispara continuamente; <kbd>Espaço</kbd> carrega Mega/Hyper Wave (<kbd>X</kbd> alterna).</li>
+      <li><strong>Arsenal 5 Modos (<kbd>F4</kbd>):</strong> Alterne entre <em>Padrão</em>, <strong>⚡ Arco Tesla</strong>, <strong>🔫 Railgun Perfurante</strong>, <strong>🚀 Enxame Teleguiado</strong> e <strong>🌀 Vórtice</strong>.</li>
+      <li><strong>Segunda Nave Aliada Bot (<kbd>F3</kbd>):</strong> Ative sua nave aliada autônoma 3D com IA de Bot — ela desvia, atira, coleta bônus e transfere tudo para você!</li>
+      <li><strong>Force Pod Evolutivo (<kbd>C</kbd>/<kbd>Shift</kbd>):</strong> Evolui de <strong>NV 1 a NV 8</strong> ao bloquear projéteis e destruir inimigos!</li>
+      <li><strong>Átomos 360° (até 12 + Vidas Atômicas) &amp; Escudo:</strong> Cada 12 átomos extras vira +1 Vida Atômica; ondas radioativas atingem inimigos distantes ao sofrer impacto! Pontos da fase retornam em Átomos e Escudo.</li>
+      <li><strong>Cartas Roguelike &amp; Save/Load:</strong> Ao vencer cada Chefe escolha 1 de 3 cartas (<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd>). Progresso salvo automaticamente!</li>
+    </ul>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="close" class="btn-primary" autofocus>Entendi</button>
+    </form>
+  </dialog>
+
+  <!-- Diálogo: Cores e 3D -->
+  <dialog id="colors-dialog" class="arcade-dialog" aria-labelledby="colors-title" closedby="any">
+    <h1 id="colors-title">Nave R-90 3D &amp; Cores</h1>
+    <div class="colors-preset-grid" id="colors-preset-grid"></div>
+    <div class="custom-color-panel">
+      <div class="color-picker-row">
+        <label for="color-hull">Casco Principal</label>
+        <input type="color" id="color-hull" value="#cbd5e1">
+      </div>
+      <div class="color-picker-row">
+        <label for="color-accent">Neon / Detalhes</label>
+        <input type="color" id="color-accent" value="#38bdf8">
+      </div>
+      <div class="color-picker-row">
+        <label for="color-canopy">Cabine / Motor</label>
+        <input type="color" id="color-canopy" value="#0284c7">
+      </div>
+      <div class="color-picker-row">
+        <label for="toggle-3d-check">Renderização 3D (Nave &amp; Inimigos)</label>
+        <input type="checkbox" id="toggle-3d-check" checked>
+      </div>
+    </div>
+    <form method="dialog" class="dialog-actions">
+      <button type="button" class="btn-ghost" id="btn-apply-custom-colors">Aplicar RGB Livre</button>
+      <button type="submit" value="close" class="btn-primary" autofocus>Concluir</button>
+    </form>
+  </dialog>
+
+  <!-- Diálogo: Amplificador de Som 300% & Trilha -->
+  <dialog id="music-dialog" class="arcade-dialog" aria-labelledby="music-title" closedby="any">
+    <h1 id="music-title">Amplificador de Som (300%) &amp; Trilha</h1>
+    <div class="music-panel">
+      <div class="volume-row">
+        <label for="master-volume">🔊 Geral / Boost:</label>
+        <input type="range" id="master-volume" class="boost-slider" min="0" max="300" step="5" value="150" aria-valuetext="150%">
+        <span class="vol-readout" id="master-volume-val">150%</span>
+      </div>
+      <div class="volume-row">
+        <label for="sfx-volume">💥 Efeitos:</label>
+        <input type="range" id="sfx-volume" class="boost-slider" min="0" max="300" step="5" value="125" aria-valuetext="125%">
+        <span class="vol-readout" id="sfx-volume-val">125%</span>
+      </div>
+      <div class="volume-row">
+        <label for="music-volume">🎵 Música:</label>
+        <input type="range" id="music-volume" class="boost-slider" min="0" max="300" step="5" value="90" aria-valuetext="90%">
+        <span class="vol-readout" id="music-volume-val">90%</span>
+      </div>
+      <div class="music-quick-actions">
+        <button type="button" class="btn-secondary" id="btn-test-sound">🔔 Testar Som</button>
+        <button type="button" class="btn-secondary" id="btn-boost-max">🚀 Turbo 250%</button>
+      </div>
+      <label class="file-upload-label" for="music-file-input">📂 Carregar MP3 / WAV / OGG do PC</label>
+      <input type="file" id="music-file-input" accept="audio/*" hidden>
+      <p class="dialog-copy" id="music-file-status">Trilha ativa: Synthwave R-Type HD interna</p>
+      <button type="button" class="btn-ghost" id="btn-reset-synth">Usar Trilha Interna</button>
+    </div>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="close" class="btn-primary" autofocus>Concluir</button>
+    </form>
+  </dialog>
+
+  <!-- Diálogo: Cartas Roguelike entre Fases -->
+  <dialog id="upgrade-dialog" class="arcade-dialog upgrade-dialog" aria-labelledby="upgrade-title" closedby="none">
+    <p class="upgrade-eyebrow">CHEFE DESTRUÍDO • EVOLUÇÃO DA R-90</p>
+    <h1 id="upgrade-title">Escolha 1 Carta Tática</h1>
+    <p class="dialog-copy">Clique em uma carta ou pressione <kbd>1</kbd>, <kbd>2</kbd> ou <kbd>3</kbd>:</p>
+    <div id="upgrade-cards-grid" class="upgrade-cards-grid"></div>
+  </dialog>
+
+  <!-- Diálogo: Pausa -->
+  <dialog id="pause-dialog" class="arcade-dialog" aria-labelledby="pause-title">
+    <h1 id="pause-title">Missão Pausada</h1>
+    <p class="dialog-copy" id="pause-save-status">Progresso salvo automaticamente.</p>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="resume" class="btn-primary" autofocus>Continuar</button>
+      <button type="button" class="btn-secondary" id="btn-pause-save">💾 Salvar Agora</button>
+      <button type="submit" value="restart" class="btn-secondary">Reiniciar Fase</button>
+      <button type="submit" value="menu" class="btn-ghost">Menu Inicial</button>
+    </form>
+  </dialog>
+
+  <!-- Diálogo: Fim de Jogo / Vitória -->
+  <dialog id="end-dialog" class="arcade-dialog" aria-labelledby="end-title" closedby="none">
+    <h1 id="end-title">Missão Encerrada</h1>
+    <p class="dialog-copy" id="end-copy">O Império Bydo resistiu ao ataque.</p>
+    <dl class="stats-grid">
+      <div class="stat-box">
+        <dt>Pontuação</dt>
+        <dd id="end-score">0</dd>
+      </div>
+      <div class="stat-box">
+        <dt>Fase Alcançada</dt>
+        <dd id="end-stage">01</dd>
+      </div>
+      <div class="stat-box">
+        <dt>Force Pod</dt>
+        <dd id="end-force">ROUND</dd>
+      </div>
+      <div class="stat-box">
+        <dt>Recorde</dt>
+        <dd id="end-highscore">0</dd>
+      </div>
+    </dl>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="continue" class="btn-primary" id="btn-end-continue" autofocus>Continuar Fase</button>
+      <button type="submit" value="restart" class="btn-secondary">Nova Campanha</button>
+      <button type="submit" value="menu" class="btn-ghost">Menu Inicial</button>
+    </form>
+  </dialog>
+</body>
+</html>

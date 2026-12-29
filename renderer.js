@@ -1,0 +1,696 @@
+// Motor de renderização 16-bit HD para R-Type III: The Third Lightning
+window.RTypeRenderer = (() => {
+  const W = 960;
+  const H = 540;
+
+  function drawBackground(ctx, st, scrollX, stars, time, prefersReducedMotion) {
+    // 1. Espaço Profundo Realista Pré-Assado (iGPU Friendly)
+    if (window.RTypeSpaceBG) {
+      window.RTypeSpaceBG.draw(ctx, st);
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, st.bgTop);
+      grad.addColorStop(0.5, st.bgBottom);
+      grad.addColorStop(1, st.bgTop);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 4. Camada Mode 7 / HDMA por tema da fase
+    ctx.save();
+    if (st.mode7 === 'tunnel' || st.mode7 === 'vortex_spin') {
+      const cx = W * 0.64;
+      const cy = H * 0.5;
+      const spin = prefersReducedMotion ? 0 : time * (st.mode7 === 'vortex_spin' ? 0.9 : 0.32);
+      const rings = 11;
+      for (let i = 0; i < rings; i++) {
+        const raw = ((i / rings) + (scrollX * 0.0014)) % 1;
+        const depth = Math.pow(raw, 1.85);
+        const rx = 28 + depth * 640;
+        const ry = 18 + depth * 360;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(spin + i * (st.mode7 === 'vortex_spin' ? 0.24 : 0.09));
+        ctx.strokeStyle = st.wallAccent;
+        ctx.globalAlpha = 0.08 + depth * 0.42;
+        ctx.lineWidth = 1 + depth * 2.2;
+
+        // Octógono em perspectiva (túnel espacial)
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+          const px = Math.cos(a) * rx;
+          const py = Math.sin(a) * ry;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (st.mode7 === 'grid_floor' || st.mode7 === 'bydo_core') {
+      const horizonY = H * 0.5;
+      // Horizonte brilhante
+      const hGrad = ctx.createLinearGradient(0, horizonY - 30, 0, horizonY + 30);
+      hGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      hGrad.addColorStop(0.5, st.gridColor);
+      hGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = hGrad;
+      ctx.fillRect(0, horizonY - 30, W, 60);
+
+      ctx.strokeStyle = st.gridColor;
+      ctx.lineWidth = 1.3;
+      // Plano inferior e superior espelhados (perspectiva Mode 7)
+      for (const dir of [-1, 1]) {
+        for (let i = 1; i <= 10; i++) {
+          const t = ((i * 0.1 + scrollX * 0.0018) % 1);
+          const y = horizonY + dir * Math.pow(t, 2.1) * (H * 0.48);
+          ctx.globalAlpha = 0.12 + t * 0.48;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 0.25;
+        for (let x = -W; x <= W * 2; x += 85) {
+          const sx = x - (scrollX % 85);
+          ctx.beginPath();
+          ctx.moveTo(W * 0.5 + (sx - W * 0.5) * 0.12, horizonY);
+          ctx.lineTo(sx, dir > 0 ? H : 0);
+          ctx.stroke();
+        }
+      }
+    } else if (st.mode7 === 'heat_wave' || st.mode7 === 'organic_pulse') {
+      // Distorção térmica / orgânica estilo HDMA scanlines + pilares de fundo
+      const pillarStep = 180;
+      const pOff = (scrollX * 0.35) % pillarStep;
+      ctx.fillStyle = st.mode7 === 'heat_wave' ? 'rgba(92, 29, 15, 0.42)' : 'rgba(59, 28, 74, 0.42)';
+      for (let x = -pOff; x < W + pillarStep; x += pillarStep) {
+        const w = 44 + Math.sin(x * 0.02) * 10;
+        ctx.fillRect(x, 0, w, H);
+        ctx.fillStyle = st.gridColor;
+        ctx.fillRect(x + w * 0.4, 0, 4, H);
+        ctx.fillStyle = st.mode7 === 'heat_wave' ? 'rgba(92, 29, 15, 0.42)' : 'rgba(59, 28, 74, 0.42)';
+      }
+
+      ctx.strokeStyle = st.gridColor;
+      ctx.lineWidth = 1.6;
+      for (let y = 52; y < H - 52; y += 30) {
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 32) {
+          const amp = prefersReducedMotion ? 2 : 9;
+          const wy = y + Math.sin(x * 0.018 + scrollX * 0.035 + y * 0.05) * amp;
+          if (x === 0) ctx.moveTo(x, wy);
+          else ctx.lineTo(x, wy);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // 5. Megaestruturas metálicas / vigas em paralaxe média
+    if (st.hasCeiling) {
+      drawMechanicalWalls(ctx, st, scrollX, time);
+    }
+  }
+
+  function drawMechanicalWalls(ctx, st, scrollX, time) {
+    const ceilH = 36;
+    const floorY = H - 36;
+
+    // Silhuetas de fundo (paralaxe 0.5x)
+    const backStep = 140;
+    const backOff = (scrollX * 0.5) % backStep;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    for (let x = -backOff; x < W + backStep; x += backStep) {
+      ctx.fillRect(x + 20, ceilH, 38, 22);
+      ctx.fillRect(x + 80, floorY - 22, 42, 22);
+    }
+
+    // Placas blindadas principais (teto e chão)
+    const topGrad = ctx.createLinearGradient(0, 0, 0, ceilH);
+    topGrad.addColorStop(0, '#070b18');
+    topGrad.addColorStop(0.75, st.wallColor);
+    topGrad.addColorStop(1, '#0b1224');
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(0, 0, W, ceilH);
+
+    const botGrad = ctx.createLinearGradient(0, floorY, 0, H);
+    botGrad.addColorStop(0, '#0b1224');
+    botGrad.addColorStop(0.25, st.wallColor);
+    botGrad.addColorStop(1, '#070b18');
+    ctx.fillStyle = botGrad;
+    ctx.fillRect(0, floorY, W, H - floorY);
+
+    // Painéis detalhados com rebites e dutos luminosos
+    const tile = 80;
+    const off = scrollX % tile;
+    for (let x = -off; x < W + tile; x += tile) {
+      // Painel superior
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.fillRect(x + 4, 4, tile - 10, ceilH - 12);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 4, 4, tile - 10, ceilH - 12);
+
+      // Luz de energia pulsante no painel
+      const pulse = 0.4 + Math.sin(time * 4 + x * 0.05) * 0.35;
+      ctx.fillStyle = st.wallAccent;
+      ctx.globalAlpha = pulse;
+      ctx.fillRect(x + 12, ceilH - 11, 20, 3);
+      ctx.fillRect(x + 42, floorY + 8, 20, 3);
+      ctx.globalAlpha = 1;
+
+      // Painel inferior
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.fillRect(x + 4, floorY + 8, tile - 10, ceilH - 12);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.strokeRect(x + 4, floorY + 8, tile - 10, ceilH - 12);
+    }
+
+    // Borda energética chanfrada (sem shadowBlur para máxima performance em iGPU)
+    ctx.strokeStyle = st.wallAccent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, ceilH);
+    ctx.lineTo(W, ceilH);
+    ctx.moveTo(0, floorY);
+    ctx.lineTo(W, floorY);
+    ctx.stroke();
+  }
+
+  function drawPlayerR90(ctx, player, time, visualOpts = null) {
+    if (visualOpts && visualOpts.render3D && window.RTypeShip3D) {
+      window.RTypeShip3D.drawShip3D(ctx, {
+        x: player.x,
+        y: player.y,
+        vy: player.vy || 0,
+        shipForm: visualOpts.shipForm || 1,
+        skinId: visualOpts.skinId || 'cyan',
+        customColors: visualOpts.customColors || null,
+        hyperActive: player.hyperTimer > 0,
+        charge: player.charge || 0,
+        beamMode: player.beamMode || 'mega',
+        isWingman: false,
+        time
+      });
+      return;
+    }
+    ctx.save();
+    ctx.translate(player.x, player.y);
+
+    // Aura de carregamento Wave Cannon / Hyper
+    if (player.charge > 0.12 || player.hyperTimer > 0) {
+      const isHyper = player.hyperTimer > 0 || player.beamMode === 'hyper';
+      const col = isHyper ? '#f97316' : '#38bdf8';
+      const r = player.hyperTimer > 0 ? 15 + Math.sin(time * 24) * 3 : 5 + player.charge * 13;
+      const cGrad = ctx.createRadialGradient(26, 0, 2, 26, 0, r * 1.6);
+      cGrad.addColorStop(0, '#ffffff');
+      cGrad.addColorStop(0.45, col);
+      cGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = cGrad;
+      ctx.beginPath();
+      ctx.arc(26, 0, r * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Propulsor duplo com chama de plasma
+    const flameLen = 14 + (player.speedLevel * 4) + Math.random() * 9;
+    const flameCol = player.hyperTimer > 0 ? '#f97316' : '#38bdf8';
+    const fGrad = ctx.createLinearGradient(-18, 0, -18 - flameLen, 0);
+    fGrad.addColorStop(0, '#ffffff');
+    fGrad.addColorStop(0.4, flameCol);
+    fGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = fGrad;
+    ctx.beginPath();
+    ctx.moveTo(-18, -5);
+    ctx.lineTo(-18 - flameLen, 0);
+    ctx.lineTo(-18, 5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Asas traseiras escuras (camada inferior)
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.moveTo(4, -7);
+    ctx.lineTo(-16, -18);
+    ctx.lineTo(-22, -13);
+    ctx.lineTo(-14, -5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(4, 7);
+    ctx.lineTo(-16, 18);
+    ctx.lineTo(-22, 13);
+    ctx.lineTo(-14, 5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Detalhes vermelhos clássicos da R-90 nas pontas das asas
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-19, -17, 7, 3);
+    ctx.fillRect(-19, 14, 7, 3);
+
+    // Fuselagem principal metálica com gradiente 16-bit HD
+    const hullGrad = ctx.createLinearGradient(0, -12, 0, 12);
+    hullGrad.addColorStop(0, '#f8fafc');
+    hullGrad.addColorStop(0.5, '#cbd5e1');
+    hullGrad.addColorStop(1, '#64748b');
+    ctx.fillStyle = hullGrad;
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.4;
+
+    ctx.beginPath();
+    ctx.moveTo(28, 0);
+    ctx.lineTo(14, -6);
+    ctx.lineTo(-6, -10);
+    ctx.lineTo(-20, -7);
+    ctx.lineTo(-20, 7);
+    ctx.lineTo(-6, 10);
+    ctx.lineTo(14, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Bico canhão Wave Cannon
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(20, -2, 8, 4);
+
+    // Cabine de vidro ciano com reflexo especular
+    const canopyGrad = ctx.createLinearGradient(0, -5, 10, 4);
+    canopyGrad.addColorStop(0, '#7dd3fc');
+    canopyGrad.addColorStop(0.55, '#0284c7');
+    canopyGrad.addColorStop(1, '#0c4a6e');
+    ctx.fillStyle = canopyGrad;
+    ctx.beginPath();
+    ctx.ellipse(5, 0, 9, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Reflexo branco na cabine
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.beginPath();
+    ctx.ellipse(7, -1.4, 3.5, 1.3, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Contorno Hyper ativo
+    if (player.hyperTimer > 0) {
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.8;
+      ctx.shadowColor = '#f97316';
+      ctx.shadowBlur = 12;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawForcePod(ctx, force, fInfo, time) {
+    ctx.save();
+    ctx.translate(force.x, force.y);
+
+    // Halo energético externo
+    const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 26);
+    halo.addColorStop(0, fInfo.glow);
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Shadow Force: 2 Shadow Bits orbitando acima e abaixo!
+    if (force.type === 'shadow') {
+      const bitOffset = 23 + Math.sin(time * 5) * 3;
+      for (const dir of [-1, 1]) {
+        ctx.save();
+        ctx.translate(-4, dir * bitOffset);
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(-4, -5);
+        ctx.lineTo(-7, 0);
+        ctx.lineTo(-4, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.arc(1, 0, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    ctx.rotate(force.spin);
+
+    if (force.type === 'cyclone') {
+      // Lâminas de vórtice giratórias
+      ctx.fillStyle = '#1e1038';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 2.2;
+      ctx.shadowColor = '#c084fc';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.lineTo(Math.cos(a) * 19, Math.sin(a) * 19);
+        ctx.lineTo(Math.cos(a + 0.3) * 10, Math.sin(a + 0.3) * 10);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Casco blindado esférico (Round / Shadow)
+      const orbGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, 16);
+      orbGrad.addColorStop(0, '#ffffff');
+      orbGrad.addColorStop(0.35, fInfo.color);
+      orbGrad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = orbGrad;
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Anel mecânico equatorial
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.75)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Núcleo brilhante central
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawEnemy(ctx, e, player, time, render3D = false) {
+    if (render3D && window.RTypeEnemies3D) {
+      window.RTypeEnemies3D.drawEnemy3D(ctx, e, time);
+      return;
+    }
+    ctx.save();
+    ctx.translate(e.x, e.y);
+
+    if (e.type === 'scout') {
+      // Caça Bydo biomecânico com asas e olho luminoso
+      const g = ctx.createLinearGradient(0, -14, 0, 14);
+      g.addColorStop(0, '#7dd3fc');
+      g.addColorStop(0.5, '#0369a1');
+      g.addColorStop(1, '#082f49');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-18, 0);
+      ctx.lineTo(-4, -14);
+      ctx.lineTo(14, -9);
+      ctx.lineTo(18, 0);
+      ctx.lineTo(14, 9);
+      ctx.lineTo(-4, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Olho/núcleo vermelho
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.arc(-6, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (e.type === 'heavy') {
+      // Cruzador blindado Bydo com canhões duplos
+      const g = ctx.createLinearGradient(0, -20, 0, 20);
+      g.addColorStop(0, '#fdba74');
+      g.addColorStop(0.5, '#c2410c');
+      g.addColorStop(1, '#431407');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = '#ffedd5';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-26, -6);
+      ctx.lineTo(-14, -20);
+      ctx.lineTo(18, -17);
+      ctx.lineTo(26, -6);
+      ctx.lineTo(26, 6);
+      ctx.lineTo(18, 17);
+      ctx.lineTo(-14, 20);
+      ctx.lineTo(-26, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Canhões frontais
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-30, -10, 8, 5);
+      ctx.fillRect(-30, 5, 8, 5);
+
+      // Núcleo pulsante
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(-2, 0, 6 + Math.sin(time * 8) * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (e.type === 'turret') {
+      // Torre giratória que mira no jogador
+      ctx.fillStyle = '#312e81';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const aim = Math.atan2(player.y - e.y, player.x - e.x);
+      ctx.rotate(aim);
+      ctx.fillStyle = '#e9d5ff';
+      ctx.fillRect(4, -3.5, 16, 7);
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (e.type === 'carrier') {
+      // POW Armor clássico (porta-cristal de power-up)
+      ctx.fillStyle = '#713f12';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-18, -13, 36, 26, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Cristal piscante central
+      ctx.fillStyle = Math.floor(time * 8) % 2 === 0 ? '#fef08a' : '#f97316';
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Cápsula Bio-Bydo rápida com tentáculos
+      ctx.strokeStyle = '#fda4af';
+      ctx.lineWidth = 2;
+      for (let t = -1; t <= 1; t++) {
+        ctx.beginPath();
+        ctx.moveTo(8, t * 6);
+        ctx.quadraticCurveTo(18, t * 10 + Math.sin(time * 12 + t) * 5, 26, t * 8);
+        ctx.stroke();
+      }
+
+      const g = ctx.createRadialGradient(-4, -4, 2, 0, 0, 16);
+      g.addColorStop(0, '#fecdd3');
+      g.addColorStop(0.5, '#e11d48');
+      g.addColorStop(1, '#4c0519');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawBoss(ctx, boss, time, render3D = false) {
+    if (render3D && window.RTypeEnemies3D) {
+      window.RTypeEnemies3D.drawBoss3D(ctx, boss, time);
+      return;
+    }
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+
+    // Tentáculos / asas mecânicas articuladas
+    ctx.strokeStyle = boss.color;
+    ctx.lineWidth = 6;
+    for (const dir of [-1, 1]) {
+      const sway = Math.sin(time * 3.2) * 14 * dir;
+      ctx.beginPath();
+      ctx.moveTo(10, dir * 34);
+      ctx.quadraticCurveTo(-24, dir * 68 + sway, -58, dir * 48 + sway);
+      ctx.stroke();
+
+      // Garra luminosa na ponta
+      ctx.fillStyle = boss.accent;
+      ctx.beginPath();
+      ctx.arc(-58, dir * 48 + sway, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Casco principal colossal com gradiente metálico/orgânico
+    const hullGrad = ctx.createLinearGradient(-56, -54, 56, 54);
+    hullGrad.addColorStop(0, boss.hitFlash > 0 ? '#ffffff' : '#334155');
+    hullGrad.addColorStop(0.45, boss.hitFlash > 0 ? '#fef08a' : '#1e1033');
+    hullGrad.addColorStop(1, '#090612');
+    ctx.fillStyle = hullGrad;
+    ctx.strokeStyle = boss.color;
+    ctx.lineWidth = 3;
+
+    ctx.beginPath();
+    ctx.moveTo(-62, 0);
+    ctx.lineTo(-38, -48);
+    ctx.lineTo(36, -58);
+    ctx.lineTo(64, -22);
+    ctx.lineTo(64, 22);
+    ctx.lineTo(36, 58);
+    ctx.lineTo(-38, 48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Placas de armadura interna
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-26, -34);
+    ctx.lineTo(34, -34);
+    ctx.moveTo(-26, 34);
+    ctx.lineTo(34, 34);
+    ctx.stroke();
+
+    // Anel rotativo em volta do núcleo vulnerável
+    ctx.save();
+    ctx.translate(-18, 0);
+    ctx.rotate(time * 2.5);
+    ctx.strokeStyle = boss.accent;
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Núcleo pulsante vulnerável
+    const coreR = 16 + Math.sin(time * 7) * 2.8;
+    const coreGrad = ctx.createRadialGradient(-20, -3, 2, -18, 0, coreR);
+    coreGrad.addColorStop(0, '#ffffff');
+    coreGrad.addColorStop(0.45, boss.accent);
+    coreGrad.addColorStop(1, boss.color);
+    ctx.fillStyle = coreGrad;
+    ctx.shadowColor = boss.accent;
+    ctx.shadowBlur = 20;
+    ctx.beginPath();
+    ctx.arc(-18, 0, coreR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawBullet(ctx, b, time) {
+    ctx.save();
+    ctx.shadowColor = b.color;
+    ctx.shadowBlur = b.pierce ? 18 : 8;
+
+    if (b.pierce && b.w >= 40) {
+      // Feixe Mega / Hyper Wave Cannon com halo e arco elétrico
+      const beamGrad = ctx.createLinearGradient(b.x - b.w / 2, b.y, b.x + b.w / 2, b.y);
+      beamGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      beamGrad.addColorStop(0.2, b.color);
+      beamGrad.addColorStop(1, '#ffffff');
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, b.h / 2);
+      ctx.fill();
+
+      // Núcleo branco-quente
+      ctx.fillStyle = b.core || '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(b.x - b.w / 2 + 6, b.y - b.h / 4, b.w - 8, b.h / 2, b.h / 4);
+      ctx.fill();
+
+      // Arco elétrico ondulando pelo feixe
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let ox = -b.w / 2; ox <= b.w / 2; ox += 10) {
+        const oy = Math.sin(ox * 0.25 + time * 40) * (b.h * 0.45);
+        if (ox === -b.w / 2) ctx.moveTo(b.x + ox, b.y + oy);
+        else ctx.lineTo(b.x + ox, b.y + oy);
+      }
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, b.h / 2);
+      ctx.fill();
+      ctx.fillStyle = b.core || '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(b.x - b.w / 2 + 2, b.y - b.h / 4, Math.max(4, b.w - 4), Math.max(2, b.h / 2), 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawPowerup(ctx, p) {
+    const cols = { red: '#f43f5e', blue: '#38bdf8', yellow: '#facc15', missile: '#fb923c', speed: '#34d399' };
+    const labels = { red: 'R', blue: 'B', yellow: 'Y', missile: 'M', speed: 'S' };
+    const col = cols[p.type] || '#ffffff';
+    ctx.save();
+    ctx.translate(p.x, p.y + Math.sin(p.phase) * 4.5);
+
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+    glow.addColorStop(0, col);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Cápsula hexagonal 16-bit
+    ctx.fillStyle = '#091124';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const px = Math.cos(a) * 14;
+      const py = Math.sin(a) * 14;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 13px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labels[p.type], 0, 1);
+    ctx.restore();
+  }
+
+  return {
+    drawBackground,
+    drawPlayerR90,
+    drawForcePod,
+    drawEnemy,
+    drawBoss,
+    drawBullet,
+    drawPowerup
+  };
+})();
