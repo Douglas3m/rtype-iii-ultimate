@@ -701,6 +701,123 @@ window.RTypeRenderer = (() => {
       return;
     }
 
+    // Sanguessuga Espacial Bydo (verme orgânico pulsante com brânquias bioluminescentes!)
+    if (e.type === 'bio_leech') {
+      ctx.save();
+      const r = e.r || 19;
+      for (let s = 4; s >= 0; s--) {
+        const sx = e.x + s * 11;
+        const sy = e.y + Math.sin(time * 9 + s * 0.8) * 6;
+        const sr = r * (0.9 - s * 0.12);
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : (s % 2 === 0 ? '#881337' : '#be123c');
+        ctx.strokeStyle = '#fda4af';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, sr * 1.1, sr * 0.78, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Colmeia Viva de Esporos (saco alienígena respirando com veias brilhantes!)
+    if (e.type === 'spore_hive') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const breath = 1 + Math.sin(time * 5.2) * 0.1;
+      const r = (e.r || 26) * breath;
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#365314';
+      ctx.strokeStyle = '#bef264';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.05, r * 0.88, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Poros pulsantes liberando esporos
+      for (const [px, py] of [[-9, -6], [6, -9], [-5, 8], [9, 5]]) {
+        ctx.fillStyle = '#a3e635';
+        ctx.beginPath();
+        ctx.arc(px, py, 3.6 + Math.sin(time * 8 + px) * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Louva-a-Deus Xeno (predador quitinoso com foices articuladas!)
+    if (e.type === 'xeno_mantis') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const r = e.r || 22;
+      const slash = Math.sin(time * 9) * 5;
+      // Foices frontais articuladas
+      ctx.strokeStyle = '#6ee7b7';
+      ctx.lineWidth = 3;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(-4, side * 6);
+        ctx.lineTo(-r * 1.25, side * (r * 0.85 + slash));
+        ctx.lineTo(-r * 1.45, side * (r * 0.25));
+        ctx.stroke();
+      }
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#065f46';
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.9, 0); ctx.lineTo(r * 0.2, -r * 0.72); ctx.lineTo(r * 1.15, 0); ctx.lineTo(r * 0.2, r * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(-8, -4, 3, 0, Math.PI * 2);
+      ctx.arc(-8, 4, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Olho Abissal Bydo (olho vivo flutuante com nervos que RASTREIA a sua nave!)
+    if (e.type === 'abyss_eye') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const r = e.r || 24;
+      // Tentáculos nervosos traseiros ondulando
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 2.4;
+      for (const ty of [-12, -4, 4, 12]) {
+        ctx.beginPath();
+        ctx.moveTo(r * 0.5, ty);
+        ctx.quadraticCurveTo(r * 1.2, ty + Math.sin(time * 7 + ty) * 9, r * 1.85, ty);
+        ctx.stroke();
+      }
+      // Globo ocular orgânico
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#f8fafc';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Íris e pupila rastreando o jogador!
+      const eyeAng = player ? Math.atan2(player.y - e.y, player.x - e.x) : Math.PI;
+      const ix = Math.cos(eyeAng) * 7;
+      const iy = Math.sin(eyeAng) * 7;
+      ctx.fillStyle = '#9333ea';
+      ctx.beginPath(); ctx.arc(ix, iy, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#090214';
+      ctx.beginPath(); ctx.arc(ix + Math.cos(eyeAng) * 2, iy + Math.sin(eyeAng) * 2, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(ix - 2, iy - 2, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
     // Arraia Furtiva (Stealth Manta — asas varridas ciano)
     if (e.type === 'stealth_manta') {
       ctx.save();
@@ -1065,7 +1182,86 @@ window.RTypeRenderer = (() => {
     }
   }
 
-  function drawBoss(ctx, boss, time, render3D = false) {
+  function drawBossOrganicLayer(ctx, boss, time, player, eyeOnly = false) {
+    const r = boss.r || boss.radius || 58;
+    const heartbeat = 1 + Math.pow(Math.sin(time * 4.2), 4) * 0.14;
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+
+    if (!eyeOnly) {
+      // 6 Tentáculos orgânicos articulados com ventosas bioluminescentes ondulando vivos!
+      for (let t = 0; t < 6; t++) {
+        const side = t < 3 ? -1 : 1;
+        const idx = t % 3;
+        const baseAngle = side * (0.45 + idx * 0.42);
+        const wave = Math.sin(time * 3.8 + t * 1.1) * 18;
+        const x1 = Math.cos(baseAngle) * r * 0.72;
+        const y1 = Math.sin(baseAngle) * r * 0.72;
+        const cx = x1 - 32 + wave * 0.5;
+        const cy = y1 + side * (26 + idx * 14) + wave;
+        const x2 = x1 - 68;
+        const y2 = y1 + side * (44 + idx * 16) + Math.cos(time * 4.5 + t) * 14;
+
+        ctx.strokeStyle = '#701a75';
+        ctx.lineWidth = 7 - idx;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.quadraticCurveTo(cx, cy, x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = boss.color || '#f43f5e';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        // Nodo bioluminescente na ponta do tentáculo
+        ctx.fillStyle = boss.accent || '#fde047';
+        ctx.beginPath();
+        ctx.arc(x2, y2, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Membrana orgânica pulsante ao redor do núcleo + veias arteriais sobre o chassi 3D
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.48)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(-6, 0, r * 0.42 * heartbeat, r * 0.52 * heartbeat, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Olho alienígena vivo central que acompanha a nave do jogador em tempo real!
+    const eyeAng = player ? Math.atan2(player.y - boss.y, player.x - boss.x) : Math.PI;
+    const ex = -12;
+    const ey = 0;
+    ctx.fillStyle = '#fff1f2';
+    ctx.strokeStyle = '#9f1239';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, 16 * heartbeat, 12 * heartbeat, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const px = ex + Math.cos(eyeAng) * 5.5;
+    const py = ey + Math.sin(eyeAng) * 4.2;
+    ctx.fillStyle = boss.color || '#e11d48';
+    ctx.beginPath();
+    ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#090214';
+    ctx.beginPath();
+    ctx.arc(px + Math.cos(eyeAng) * 1.6, py + Math.sin(eyeAng) * 1.2, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(px - 2, py - 2, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawBoss(ctx, boss, time, render3D = false, player = null) {
     // Aura incandescente de Fúria Progressiva do Chefão conforme se aproxima da morte!
     if (boss.maxHp && boss.hp < boss.maxHp * 0.6) {
       const rage = 1 - Math.max(0, boss.hp / boss.maxHp);
@@ -1079,7 +1275,9 @@ window.RTypeRenderer = (() => {
       ctx.restore();
     }
     if (render3D && window.RTypeEnemies3D) {
+      drawBossOrganicLayer(ctx, boss, time, player, false);
       window.RTypeEnemies3D.drawBoss3D(ctx, boss, time);
+      drawBossOrganicLayer(ctx, boss, time, player, true);
       drawBossParts(ctx, boss, time);
       return;
     }
@@ -1208,8 +1406,16 @@ window.RTypeRenderer = (() => {
   }
 
   function drawPowerup(ctx, p) {
-    const cols = { red: '#f43f5e', blue: '#38bdf8', yellow: '#facc15', missile: '#fb923c', speed: '#34d399' };
-    const labels = { red: 'R', blue: 'B', yellow: 'Y', missile: 'M', speed: 'S' };
+    const cols = {
+      red: '#f43f5e', blue: '#38bdf8', yellow: '#facc15',
+      missile: '#fb923c', speed: '#34d399', armor: '#fde047',
+      bit: '#38f2ff', evo: '#a3e635'
+    };
+    const labels = {
+      red: 'R', blue: 'B', yellow: 'Y',
+      missile: 'M', speed: 'S', armor: 'A',
+      bit: '◎', evo: '✦'
+    };
     const col = cols[p.type] || '#ffffff';
     ctx.save();
     ctx.translate(p.x, p.y + Math.sin(p.phase) * 4.5);
@@ -1252,6 +1458,57 @@ window.RTypeRenderer = (() => {
     for (let i = 0; i < obstacles.length; i++) {
       const ob = obstacles[i];
       ctx.save();
+
+      // Túnel Metálico Orbital Pressurizado & Ilha de Labirinto (aço espacial com arcos, trilhos neon e luzes!)
+      if (ob.kind === 'tech_tunnel' || ob.kind === 'labyrinth_wall') {
+        const isIsland = ob.kind === 'labyrinth_wall';
+        const tGrad = ctx.createLinearGradient(ob.x, ob.y, ob.x, ob.y + ob.h);
+        tGrad.addColorStop(0, isIsland ? '#334155' : '#0f172a');
+        tGrad.addColorStop(0.5, isIsland ? '#1e293b' : '#334155');
+        tGrad.addColorStop(1, '#090d1a');
+        ctx.fillStyle = tGrad;
+        ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+        ctx.strokeStyle = isIsland ? '#facc15' : (st.wallAccent || '#38bdf8');
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ob.x + 1, ob.y + 1, ob.w - 2, ob.h - 2);
+        // Nervuras metálicas verticais + trilho luminoso
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.fillRect(ob.x + 6, ob.y + 4, 5, Math.max(4, ob.h - 8));
+        ctx.fillRect(ob.x + ob.w - 11, ob.y + 4, 5, Math.max(4, ob.h - 8));
+        const glowEdge = ob.fromTop ? ob.y + ob.h - 5 : ob.y + 2;
+        ctx.fillStyle = isIsland ? '#f97316' : (st.wallAccent || '#38bdf8');
+        ctx.fillRect(ob.x + 4, glowEdge, ob.w - 8, 3);
+        ctx.restore();
+        continue;
+      }
+
+      // Asteroide Rochoso Espacial Sólido (destrutível, crateras realistas!)
+      if (ob.kind === 'asteroid') {
+        const cx = ob.x + ob.w * 0.5;
+        const cy = ob.y + ob.h * 0.5;
+        const r = ob.w * 0.48;
+        ctx.translate(cx, cy);
+        ctx.rotate(time * 0.6 + i);
+        ctx.fillStyle = ob.hitFlash > 0 ? '#ffffff' : '#57534e';
+        ctx.strokeStyle = '#a8a29e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let k = 0; k < 9; k++) {
+          const a = (k / 9) * Math.PI * 2;
+          const rr = r * (k % 2 === 0 ? 1.02 : 0.8);
+          if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Crateras
+        ctx.fillStyle = '#292524';
+        ctx.beginPath(); ctx.arc(-r * 0.28, -r * 0.18, r * 0.22, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(r * 0.24, r * 0.22, r * 0.15, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        continue;
+      }
 
       // Cavernas Rochosas Compridas Realistas (estalactites/estalagmites + estratos minerais + veios brilhantes!)
       if (ob.kind === 'cave') {

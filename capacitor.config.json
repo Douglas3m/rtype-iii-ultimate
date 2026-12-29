@@ -1,0 +1,11 @@
+{
+  "appId": "com.douglas3m.rtypeiii",
+  "appName": "R-TYPE III Ultimate",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#040712"
+  }
+}

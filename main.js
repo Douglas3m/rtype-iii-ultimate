@@ -5,8 +5,9 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
     height: 760,
-    minWidth: 960,
-    minHeight: 580,
+    minWidth: 800,
+    minHeight: 450,
+    fullscreen: true,
     backgroundColor: '#040712',
     icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,
@@ -17,6 +18,12 @@ function createWindow() {
   });
 
   win.setMenuBarVisibility(false);
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F11') {
+      win.setFullScreen(!win.isFullScreen());
+      event.preventDefault();
+    }
+  });
   win.loadFile(path.join(__dirname, 'index.html'));
 }
 

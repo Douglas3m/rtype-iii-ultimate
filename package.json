@@ -1,12 +1,13 @@
 {
   "name": "rtype-iii-ultimate",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "R-TYPE III Ultimate 3D Edition - Shooter espacial 3D com Nave Aliada Bot, 5 Armas, Cartas Roguelike, Áudio 300%, Save/Load e Fases Infinitas",
   "main": "main.js",
   "author": "Douglas3m",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
+    "build:web": "node scripts/copy-web.js",
     "dist": "electron-builder --win nsis --publish never",
     "dist:linux": "electron-builder --linux deb --publish never"
   },

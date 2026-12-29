@@ -323,10 +323,19 @@ window.RTypeAudio = (() => {
     if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
   }
 
+  let lastShotTime = 0;
+  let lastHitTime = 0;
+  let lastExplTime = 0;
+  let lastTeslaTime = 0;
+  let lastRailTime = 0;
+
   function playShot(heavy = false, weaponMode = 'standard', pan = 0) {
     const ac = ensureContext();
     if (!ac) return;
     const now = ac.currentTime;
+    // Anti-saturação de áudio: evita sobrecarregar o WebAudio com Aliada Espelho + 3 Pods!
+    if (now - lastShotTime < 0.068) return;
+    lastShotTime = now;
     const out = getSfxOut(ac, pan);
 
     if (weaponMode === 'tesla') { playTeslaArc(pan); return; }
@@ -360,16 +369,9 @@ window.RTypeAudio = (() => {
       bg.gain.setValueAtTime(heavy ? 0.28 : 0.21, now);
       bg.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.17 : 0.13));
       blast.connect(lp);
-      if (warmDriveCurve) {
-        const sh = ac.createWaveShaper();
-        sh.curve = warmDriveCurve;
-        lp.connect(sh);
-        sh.connect(bg);
-      } else {
-        lp.connect(bg);
-      }
+      lp.connect(bg);
       bg.connect(out);
-      blast.start(now, Math.random() * 0.5, 0.18);
+      blast.start(now, Math.random() * 0.5, 0.16);
     }
 
     // 3. ESTALO METÁLICO DE FERROLHO / CULATRA DA NAVE
@@ -416,6 +418,8 @@ window.RTypeAudio = (() => {
     const ac = ensureContext();
     if (!ac) return;
     const now = ac.currentTime;
+    if (now - lastTeslaTime < 0.085) return;
+    lastTeslaTime = now;
     const out = getSfxOut(ac, pan);
     [0, 0.03].forEach((off, idx) => {
       if (whiteNoiseBuf) {
@@ -440,6 +444,8 @@ window.RTypeAudio = (() => {
     const ac = ensureContext();
     if (!ac) return;
     const now = ac.currentTime;
+    if (now - lastRailTime < 0.095) return;
+    lastRailTime = now;
     const out = getSfxOut(ac, pan);
     const shaper = ac.createWaveShaper();
     shaper.curve = warmDriveCurve;
@@ -518,10 +524,10 @@ window.RTypeAudio = (() => {
     const ac = ensureContext();
     if (!ac) return;
     const now = ac.currentTime;
-    const dur = big ? 0.62 : 0.28;
-    const shaper = ac.createWaveShaper();
-    shaper.curve = warmDriveCurve;
-    shaper.connect(sfxGain);
+    if (!big && now - lastExplTime < 0.065) return;
+    lastExplTime = now;
+    const dur = big ? 0.55 : 0.24;
+    const shaper = sfxGain;
 
     if (whiteNoiseBuf) {
       const crack = ac.createBufferSource();
@@ -594,6 +600,8 @@ window.RTypeAudio = (() => {
     const ac = ensureContext();
     if (!ac) return;
     const now = ac.currentTime;
+    if (now - lastHitTime < 0.055) return;
+    lastHitTime = now;
     const osc = ac.createOscillator();
     const gain = ac.createGain();
     osc.type = 'triangle';

@@ -1,4 +1,4 @@
-name: Build and Release R-TYPE III Ultimate (.deb & .exe)
+name: Build and Release R-TYPE III Ultimate (.deb, .exe & .apk)
 
 on:
   push:
@@ -42,8 +42,49 @@ jobs:
           name: rtype-iii-windows-exe
           path: dist/*.exe
 
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Prepare web bundle & Capacitor Android project
+        run: |
+          npm run build:web
+          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap add android
+          npx cap sync android
+          # Force landscape fullscreen in AndroidManifest.xml
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/' "$MANIFEST"
+          # Copy official game icon to mipmap resources
+          for d in android/app/src/main/res/mipmap-*; do
+            if [ -d "$d" ]; then
+              cp build/icon.png "$d/ic_launcher.png" || true
+              cp build/icon.png "$d/ic_launcher_round.png" || true
+              cp build/icon.png "$d/ic_launcher_foreground.png" || true
+            fi
+          done
+      - name: Build Android APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          mkdir -p ../dist
+          VER=$(node -p "require('../package.json').version")
+          cp app/build/outputs/apk/debug/app-debug.apk "../dist/R-TYPE-III-Ultimate-${VER}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rtype-iii-android-apk
+          path: dist/*.apk
+
   publish-release:
-    needs: [build-linux-deb, build-windows-exe]
+    needs: [build-linux-deb, build-windows-exe, build-android-apk]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -58,5 +99,6 @@ jobs:
             --repo "${{ github.repository }}" \
             artifacts/rtype-iii-linux-deb/*.deb \
             artifacts/rtype-iii-windows-exe/*.exe \
+            artifacts/rtype-iii-android-apk/*.apk \
             --title "R-TYPE III Ultimate ${GITHUB_REF_NAME}" \
-            --notes "Instaladores oficiais do R-TYPE III Ultimate 3D Edition ${GITHUB_REF_NAME} para Linux (.deb) e Windows (.exe)."
+            --notes "Instaladores oficiais do R-TYPE III Ultimate 3D Edition ${GITHUB_REF_NAME} para Windows (.exe), Linux (.deb) e Android (.apk)."
