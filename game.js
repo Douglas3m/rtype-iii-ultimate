@@ -17,6 +17,7 @@
   const shipCards = document.querySelectorAll('.ship-card');
   const modeButtons = document.querySelectorAll('.mode-btn');
   const btnStart = document.getElementById('btn-start');
+  const btnStartBotHuman = document.getElementById('btn-start-bot-human');
   const btnStartBot = document.getElementById('btn-start-bot');
   const btnBot = document.getElementById('btn-bot');
   const btnContinueSaved = document.getElementById('btn-continue-saved');
@@ -35,6 +36,8 @@
 
   const hudScore = document.getElementById('hud-score');
   const hudLives = document.getElementById('hud-lives');
+  const hudLifeFill = document.getElementById('hud-life-fill');
+  const hudLifeHp = document.getElementById('hud-life-hp');
   const hudStage = document.getElementById('hud-stage');
   const hudShield = document.getElementById('hud-shield');
   const hudAtoms = document.getElementById('hud-atoms');
@@ -155,10 +158,12 @@
   let selectedForce = 'round';
   let selectedShip = 'r90'; // 'r90' | 'shadow' | 'titan'
   const SHIP_CLASSES = {
-    r90:    { name: 'R-90 RAGNAROK', speedMult: 1.0,  dmgMult: 1.0,  fireRateMult: 1.0,  startArmor: 0, startShield: 1, startBits: 0 },
-    shadow: { name: 'R-99 SHADOW',   speedMult: 1.22, dmgMult: 0.96, fireRateMult: 1.14, startArmor: 0, startShield: 1, startBits: 0 },
-    titan:  { name: 'R-100 TITAN',   speedMult: 0.92, dmgMult: 1.16, fireRateMult: 0.96, startArmor: 1, startShield: 2, startBits: 1 }
+    r90:    { name: 'R-90 RAGNAROK', speedMult: 1.0,  dmgMult: 1.0,  fireRateMult: 1.0,  startArmor: 0, startShield: 1, startBits: 0, maxLifeHp: 6 },
+    shadow: { name: 'R-99 SHADOW',   speedMult: 1.22, dmgMult: 0.96, fireRateMult: 1.14, startArmor: 0, startShield: 1, startBits: 0, maxLifeHp: 5 },
+    titan:  { name: 'R-100 TITAN',   speedMult: 0.92, dmgMult: 1.16, fireRateMult: 0.96, startArmor: 1, startShield: 2, startBits: 1, maxLifeHp: 7 }
   };
+  let maxLifeHp = 6; // Cada vida possui 5 a 7 pontos de casco antes de cair!
+  let lifeHp = 6;
   let bitsCount = 0; // Até 2 Bits Orbitais Clássicos (bloqueiam tiros + atiram lasers!)
   let comboCount = 0;
   let comboTimer = 0;
@@ -211,9 +216,19 @@
   let currentAimAngle = 0;
   let currentAimTarget = null;
 
-  // Segunda Nave Aliada Bot (Atalho F3) + Modo Bot Piloto Automático (Atalho F2)
+  // Segunda Nave Aliada Bot (Atalho F3) + Dois Modos de Bot ('off' | 'human' | 'pro', Atalho F2)
   const wingman = { active: false, x: 95, y: H * 0.35, vy: 0, fireCd: 0 };
-  let botMode = false;
+  let botMode = 'off'; // 'off' | 'human' (teclado humano 8-direções + reflexo) | 'pro' (IA avançada)
+  const humanBot = {
+    reactTimer: 0,
+    kUp: false, kDown: false, kLeft: false, kRight: false,
+    kFire: true, kCharge: false,
+    aimJitter: 0,
+    chargeCycle: 3.5,
+    chargeHold: 0,
+    weaponSwapCd: 11,
+    odDelay: 0.45
+  };
 
   // Cartas Roguelike acumuláveis
   let perks = { dmgMult: 1.0, fireRateMult: 1.0, wingmanTurbo: 0, scoreMult: 1.0 };
@@ -625,12 +640,12 @@
       upgradeCardsGrid.appendChild(btn);
     });
     upgradeDialog.showModal();
-    if (botMode) {
+    if (botMode !== 'off') {
       setTimeout(() => {
-        if (botMode && state === 'paused' && pendingCards.length > 0 && upgradeDialog.open) {
+        if (botMode !== 'off' && state === 'paused' && pendingCards.length > 0 && upgradeDialog.open) {
           pickUpgradeCard(0);
         }
-      }, 2200);
+      }, botMode === 'human' ? 2800 : 1800);
     }
   }
 
@@ -695,6 +710,8 @@
     score = startStage === 0 ? 0 : score;
     stageStartScore = score;
     lives = 3;
+    maxLifeHp = sc.maxLifeHp || 6;
+    lifeHp = maxLifeHp;
     outerShield = sc.startShield;
     shieldIntegrity = 100;
     atoms = 3;
@@ -737,6 +754,7 @@
       addAtoms(bAtoms);
       outerShield += bShield;
       shieldIntegrity = 100;
+      lifeHp = Math.min(maxLifeHp, lifeHp + 2);
     }
     stageStartScore = score;
     stageIndex = idx;
@@ -815,6 +833,16 @@
   function updateHUD() {
     hudScore.textContent = String(score).padStart(6, '0');
     hudLives.textContent = lives > 0 ? '▲'.repeat(Math.min(lives, 5)) : '—';
+    if (hudLifeFill && hudLifeHp) {
+      const lPct = Math.max(0, Math.min(100, (lifeHp / Math.max(1, maxLifeHp)) * 100));
+      hudLifeFill.style.width = `${lPct}%`;
+      hudLifeFill.style.background = lPct <= 34
+        ? 'linear-gradient(90deg, #ef4444, #f97316)'
+        : lPct <= 67
+          ? 'linear-gradient(90deg, #f59e0b, #facc15)'
+          : 'linear-gradient(90deg, #22c55e, #38bdf8)';
+      hudLifeHp.textContent = `${lifeHp}/${maxLifeHp}`;
+    }
     hudStage.textContent = gameMode === 'endless' ? `${String(stageIndex + 1).padStart(2, '0')} / ∞` : `${String(stageIndex + 1).padStart(2, '0')} / 06`;
     if (hudShield) {
       hudShield.textContent = outerShield > 0 ? `🛡️ ${outerShield} (${Math.round(shieldIntegrity)}%)` : '🛡️ 0';
@@ -832,8 +860,8 @@
     if (btnWeaponMode) btnWeaponMode.textContent = WEAPON_MODES[activeWeaponMode].label;
     if (btnToggle3D) btnToggle3D.textContent = render3D ? '🧊 3D: ON' : '📐 2D: ON';
     if (btnBot) {
-      btnBot.textContent = botMode ? 'Bot: ON 🤖' : 'Bot: OFF';
-      btnBot.classList.toggle('active', botMode);
+      btnBot.textContent = botMode === 'pro' ? 'Bot: AVANÇADO 🤖' : botMode === 'human' ? 'Bot: HUMANO ⌨️' : 'Bot: OFF';
+      btnBot.classList.toggle('active', botMode !== 'off');
     }
     if (hudBits) hudBits.textContent = `${bitsCount}/2`;
     if (hudOverdrive) {
@@ -1396,13 +1424,17 @@
     });
   }
 
+  const BOSS_SHAPES = ['dreadnought', 'hydra', 'citadel', 'leviathan', 'starforge', 'emperor'];
+
   function spawnStageBoss() {
     const st = currentStage();
     const advMult = gameMode === 'advanced' ? 1.3 : 1.0;
-    const scaledBossHp = scaleEnemyHp(st.boss.hp * 1.15 * advMult, 'boss');
-    const partHp = Math.max(80, Math.round(scaledBossHp * 0.24));
+    // +30% mais resistência nos chefões (1.15 * 1.30 = 1.495) + formas 3D distintas por fase!
+    const scaledBossHp = scaleEnemyHp(st.boss.hp * 1.495 * advMult, 'boss');
+    const partHp = Math.max(100, Math.round(scaledBossHp * 0.24));
     boss = {
       name: st.boss.name,
+      shape: BOSS_SHAPES[stageIndex % BOSS_SHAPES.length],
       x: W + 110,
       targetX: W - 155,
       y: H / 2,
@@ -1453,6 +1485,18 @@
       return;
     }
 
+    // Cada vida possui barra de resistência (5 a 7 pontos de casco antes de perder a vida!)
+    if (lifeHp > 1) {
+      lifeHp--;
+      player.invuln = 1.35;
+      AudioFX.playHit();
+      spawnExplosion(player.x, player.y, '#fb923c', 16);
+      if (!prefersReducedMotion) shakeTime = 0.24;
+      spawnPopup(player.x, player.y - 30, `❤️ CASCO ${lifeHp}/${maxLifeHp}`, lifeHp <= 2 ? '#ff3b6b' : '#facc15');
+      updateHUD();
+      return;
+    }
+
     AudioFX.playExplosion(true);
     spawnExplosion(player.x, player.y, '#38bdf8', 36);
     if (!prefersReducedMotion) shakeTime = 0.35;
@@ -1461,6 +1505,7 @@
     if (atomLives > 0) {
       atomLives--;
       atoms = MAX_ORBIT_ATOMS;
+      lifeHp = maxLifeHp;
       player.invuln = 2.2;
       spawnPopup(player.x, player.y - 34, `☢️ VIDA ATÔMICA SALVOU! (${atomLives})`, '#bef264');
       updateHUD();
@@ -1468,6 +1513,7 @@
     }
 
     lives--;
+    lifeHp = maxLifeHp;
     player.charge = 0;
     player.hyperTimer = 0;
     player.overheatTimer = 0;
@@ -1645,7 +1691,136 @@
     let mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     let my = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
 
-    if (botMode) {
+    if (botMode === 'human') {
+      // BOT HUMANO ⌨️: simula um jogador real no teclado!
+      // - Tempo de reação humano (~115–165ms)
+      // - Entradas digitais puras de 8 direções (↑ ↓ ← →), sem velocidade extra!
+      // - Carrega e solta Wave Cannon (Espaço), troca arma (F4), usa Force (C) e Overdrive (E) como um humano!
+      humanBot.reactTimer -= dt;
+      if (humanBot.reactTimer <= 0) {
+        humanBot.reactTimer = 0.115 + Math.random() * 0.05;
+        humanBot.aimJitter = (Math.random() - 0.5) * 24;
+
+        const topLim = ceilingY() + 26;
+        const botLim = floorY() - 26;
+        const obSpd = boss ? 60 : 145;
+        const xCands = [95, 165, 240];
+        const ySteps = 9;
+        let atkT = boss || enemies.find((e) => e.type === 'subboss') || currentAimTarget;
+        const nearC = obstacles.find((o) => o.kind === 'laser_cannon' && o.x > player.x - 10 && o.x < W - 40);
+        if (nearC && !boss) atkT = { x: nearC.x + nearC.w * 0.5, y: nearC.y + nearC.h * 0.5 };
+
+        let bestX = player.x;
+        let bestY = player.y;
+        let bestScore = Infinity;
+
+        for (const cx of xCands) {
+          for (let yi = 0; yi < ySteps; yi++) {
+            const cy = topLim + ((botLim - topLim) * yi) / (ySteps - 1);
+            let danger = 0;
+            for (const ob of obstacles) {
+              for (const lookT of [0, 0.3, 0.65]) {
+                const ox = ob.x - obSpd * lookT;
+                const nearX = cx + 26 > ox && cx - 26 < ox + ob.w;
+                if (ob.kind === 'laser_gate') {
+                  if (((ob.laserTimer + lookT) % 3.3) >= 1.5 && cx + 30 > ox && cx - 30 < ox + ob.w) danger += 5500;
+                  continue;
+                }
+                if (ob.kind === 'laser_cannon') {
+                  const beamX = ox + ob.w * 0.5;
+                  const cyEdge = ob.fromTop ? ob.y + ob.h : ob.y;
+                  const bTop = ob.fromTop ? cyEdge : cyEdge - ob.beamLen;
+                  const bBot = ob.fromTop ? cyEdge + ob.beamLen : cyEdge;
+                  if (((ob.cannonTimer + lookT) % 3.2) >= 1.35 && Math.abs(cx - beamX) < 36 && cy + 18 > bTop && cy - 18 < bBot) danger += 6000;
+                }
+                if (ob.kind === 'blast_door') {
+                  const fOpen = Math.max(0, Math.min(1, (Math.sin(ob.doorPhase + lookT * (1.7 + stageIndex * 0.08)) + 1.15) * 0.48));
+                  const leafH = Math.max(14, ob.maxH * (1 - fOpen * 0.84));
+                  const oy = ob.fromTop ? ob.topEdge : ob.botEdge - leafH;
+                  if (nearX && cy + 22 > oy && cy - 22 < oy + leafH) danger += 6000;
+                  continue;
+                }
+                let oy = ob.y;
+                if (ob.kind === 'piston') {
+                  const offset = Math.sin(ob.pistonPhase + lookT * (2.2 + stageIndex * 0.12)) * ob.pistonAmp;
+                  oy = ob.fromTop ? ob.baseY + Math.max(0, offset) : ob.baseY - Math.max(0, offset);
+                }
+                if (nearX && cy + 24 > oy && cy - 24 < oy + ob.h) danger += 6500;
+              }
+            }
+            for (const eb of enemyBullets) {
+              const d = Math.hypot(cx - (eb.x + eb.vx * 0.18), cy - (eb.y + eb.vy * 0.18));
+              if (d < 42) danger += (42 - d) * 65;
+            }
+            for (const e of enemies) {
+              const safeR = (e.radius || e.r || 18) + 34;
+              const d = Math.hypot(cx - (e.x + (e.vx || 0) * 0.18), cy - (e.y + (e.vy || 0) * 0.18));
+              if (d < safeR) danger += (safeR - d) * 60;
+            }
+            if (atkT) danger += Math.abs(cy - (atkT.y + humanBot.aimJitter)) * 0.45;
+            else danger += Math.abs(cy - H * 0.5) * 0.25;
+            for (const p of powerups) {
+              if (p.x > 40 && p.x < 300) {
+                const dp = Math.hypot(cx - p.x, cy - p.y);
+                if (dp < 120) danger -= (120 - dp) * 1.4;
+              }
+            }
+            danger += Math.abs(cx - 145) * 0.2 + Math.hypot(cx - player.x, cy - player.y) * 0.18;
+            if (danger < bestScore) { bestScore = danger; bestX = cx; bestY = cy; }
+          }
+        }
+
+        // Converte decisão em TECLAS DIGITAIS (↑ ↓ ← →) com zona morta humana!
+        humanBot.kLeft  = bestX < player.x - 16;
+        humanBot.kRight = bestX > player.x + 16;
+        humanBot.kUp    = bestY < player.y - 12;
+        humanBot.kDown  = bestY > player.y + 12;
+      }
+
+      mx = (humanBot.kRight ? 1 : 0) - (humanBot.kLeft ? 1 : 0);
+      my = (humanBot.kDown ? 1 : 0) - (humanBot.kUp ? 1 : 0);
+
+      // Comportamento humano de tiro Z e carregamento de Wave Cannon (Espaço)
+      humanBot.chargeCycle -= dt;
+      if (humanBot.chargeHold > 0) {
+        humanBot.kCharge = true;
+        humanBot.kFire = false;
+        humanBot.chargeHold -= dt;
+        const rate = player.beamMode === 'mega' ? 0.55 : 0.42;
+        player.charge = Math.min(1, player.charge + rate * dt);
+        if (humanBot.chargeHold <= 0) {
+          humanBot.kCharge = false;
+          releaseChargedBeam();
+          humanBot.chargeCycle = 3.2 + Math.random() * 2.5;
+        }
+      } else {
+        humanBot.kCharge = false;
+        humanBot.kFire = true;
+        firePrimaryShot();
+        if (humanBot.chargeCycle <= 0 && (boss || enemies.length >= 2) && player.overheatTimer <= 0 && player.hyperTimer <= 0) {
+          humanBot.chargeHold = 0.85 + Math.random() * 0.55;
+        }
+      }
+
+      // Ações de teclado humanas (Force Pod C, Aliada F3, Overdrive E, Troca de Arma F4)
+      if (force.attached !== 'free' && (enemies.length >= 3 || boss)) toggleForcePod();
+      if (!wingman.active && (boss || stageIndex >= 1)) {
+        wingman.active = true;
+        spawnPopup(player.x, player.y - 36, '⌨️ BOT HUMANO ATIVOU ALIADA (F3)', '#38bdf8');
+      }
+      if (overdriveMeter >= 100 && overdriveTimer <= 0) {
+        humanBot.odDelay -= dt;
+        if (humanBot.odDelay <= 0) {
+          activateOverdrive();
+          humanBot.odDelay = 0.4 + Math.random() * 0.4;
+        }
+      }
+      humanBot.weaponSwapCd -= dt;
+      if (humanBot.weaponSwapCd <= 0 && (boss || enemies.length >= 5)) {
+        humanBot.weaponSwapCd = 14 + Math.random() * 8;
+        cycleWeaponMode();
+      }
+    } else if (botMode === 'pro') {
       // IA Tática Avançada do Modo Bot: avalia grade 2D de segurança contra túneis, portas blindadas,
       // canhões laser, portões laser, pistões, enxames, chefes e projéteis!
       const topLim = ceilingY() + 24;
@@ -1788,7 +1963,7 @@
       const mag = Math.hypot(mx, my);
       if (mag > 1) { mx /= mag; my /= mag; }
     }
-    const moveSpd = botMode ? spd * 1.15 : spd;
+    const moveSpd = botMode === 'pro' ? spd * 1.15 : spd;
     player.vy = my * moveSpd;
     player.x = Math.max(30, Math.min(W - 40, player.x + mx * moveSpd * dt));
     player.y = Math.max(ceilingY() + 16, Math.min(floorY() - 16, player.y + my * moveSpd * dt));
@@ -2590,6 +2765,7 @@
           player.armorTier = Math.min(4, (player.armorTier || 0) + 1);
           outerShield++;
           shieldIntegrity = 100;
+          lifeHp = Math.min(maxLifeHp, lifeHp + 1);
           const armorNames = ['', 'TITÂNIO', 'AÇO PLASMA', 'CARBONO QUÂNTICO', 'AEGIS DOURADO'];
           label = `🛡️ REVESTIMENTO ${armorNames[player.armorTier]}!`;
           addLightFlash(player.x, player.y, 130, '#fde047');
@@ -2851,6 +3027,50 @@
       });
     }
 
+    // Mini barra segmentada de casco (5-7 pontos) sob a nave quando danificada!
+    if (state === 'playing' && lifeHp < maxLifeHp) {
+      const bw = 40;
+      const segW = (bw - (maxLifeHp - 1) * 1.5) / maxLifeHp;
+      const bx = player.x - bw * 0.5;
+      const by = player.y + 24;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillRect(bx - 2, by - 2, bw + 4, 7);
+      for (let s = 0; s < maxLifeHp; s++) {
+        ctx.fillStyle = s < lifeHp ? (lifeHp <= 2 ? '#ef4444' : lifeHp <= 4 ? '#facc15' : '#22c55e') : 'rgba(148,163,184,0.22)';
+        ctx.fillRect(bx + s * (segW + 1.5), by, segW, 3.5);
+      }
+      ctx.restore();
+    }
+
+    // Teclado virtual ao vivo no canto inferior esquerdo quando o BOT HUMANO ⌨️ está pilotando!
+    if (state === 'playing' && botMode === 'human') {
+      ctx.save();
+      ctx.font = '700 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      const drawKey = (label, x, y, w, active) => {
+        ctx.fillStyle = active ? '#38bdf8' : 'rgba(15, 23, 42, 0.72)';
+        ctx.strokeStyle = active ? '#fde047' : 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(x, y, w, 17);
+        ctx.strokeRect(x, y, w, 17);
+        ctx.fillStyle = active ? '#090d1a' : '#cbd5e1';
+        ctx.fillText(label, x + w * 0.5, y + 12);
+      };
+      ctx.fillStyle = '#fde047';
+      ctx.textAlign = 'left';
+      ctx.fillText('⌨️ TECLADO BOT HUMANO', 12, H - 48);
+      ctx.textAlign = 'center';
+      drawKey('↑', 34, H - 42, 20, humanBot.kUp);
+      drawKey('←', 12, H - 22, 20, humanBot.kLeft);
+      drawKey('↓', 34, H - 22, 20, humanBot.kDown);
+      drawKey('→', 56, H - 22, 20, humanBot.kRight);
+      drawKey('Z', 84, H - 22, 22, humanBot.kFire);
+      drawKey('ESP', 110, H - 22, 34, humanBot.kCharge);
+      drawKey('E', 148, H - 22, 20, overdriveTimer > 0);
+      ctx.restore();
+    }
+
     // Indicador de Combo ativo no canto superior esquerdo do palco
     if (comboCount >= 3 && state === 'playing') {
       const mult = Math.min(4.0, 1 + Math.floor(comboCount / 4) * 0.25).toFixed(2);
@@ -2906,15 +3126,25 @@
     });
   });
 
-  btnStart.addEventListener('click', () => { botMode = false; startCampaign(0); });
-  btnStartBot?.addEventListener('click', () => { botMode = true; startCampaign(0); });
-  btnBot?.addEventListener('click', () => {
-    botMode = !botMode;
-    spawnPopup(player.x, player.y - 34, botMode ? '🤖 MODO BOT ATIVADO!' : '🎮 CONTROLE MANUAL', '#34d399');
+  function cycleBotMode() {
+    botMode = botMode === 'off' ? 'human' : botMode === 'human' ? 'pro' : 'off';
+    const msg = botMode === 'human'
+      ? '⌨️ BOT HUMANO (TECLADO REAL) ATIVADO!'
+      : botMode === 'pro'
+        ? '🤖 BOT AVANÇADO (IA TÁTICA) ATIVADO!'
+        : '🎮 CONTROLE MANUAL';
+    spawnPopup(player.x, player.y - 34, msg, botMode === 'human' ? '#38bdf8' : botMode === 'pro' ? '#fde047' : '#34d399');
     updateHUD();
+  }
+
+  btnStart.addEventListener('click', () => { botMode = 'off'; startCampaign(0); });
+  btnStartBotHuman?.addEventListener('click', () => { botMode = 'human'; startCampaign(0); });
+  btnStartBot?.addEventListener('click', () => { botMode = 'pro'; startCampaign(0); });
+  btnBot?.addEventListener('click', () => {
+    cycleBotMode();
     btnBot.blur();
   });
-  btnContinueSaved?.addEventListener('click', () => { botMode = false; resumeSavedGame(); });
+  btnContinueSaved?.addEventListener('click', () => { botMode = 'off'; resumeSavedGame(); });
   btnOpenHall?.addEventListener('click', () => {
     renderHallUI(menuHallList, menuAchBadges);
     hallDialog?.showModal();
@@ -3105,9 +3335,7 @@
 
     if (e.key === 'F2') {
       e.preventDefault();
-      botMode = !botMode;
-      spawnPopup(player.x, player.y - 34, botMode ? '🤖 MODO BOT ATIVADO!' : '🎮 CONTROLE MANUAL', '#34d399');
-      updateHUD();
+      cycleBotMode();
       return;
     }
     if (e.key === 'F3') { e.preventDefault(); toggleWingman(); return; }

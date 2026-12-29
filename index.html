@@ -26,6 +26,10 @@
         <div class="hud-item">
           <span class="hud-lbl">VIDAS</span>
           <span class="hud-val lives" id="hud-lives">▲▲▲</span>
+          <div class="life-hp-wrap" title="Resistência da vida atual (pontos de casco)">
+            <div class="life-hp-track"><div class="life-hp-fill" id="hud-life-fill"></div></div>
+            <span class="life-hp-text" id="hud-life-hp">6/6</span>
+          </div>
         </div>
         <div class="hud-item">
           <span class="hud-lbl">FASE</span>
@@ -191,8 +195,11 @@
           <button type="button" class="btn-primary" id="btn-start" autofocus>
             Lançar R-90 Ragnarok
           </button>
+          <button type="button" class="btn-secondary" id="btn-start-bot-human">
+            Bot Humano ⌨️
+          </button>
           <button type="button" class="btn-secondary" id="btn-start-bot">
-            Modo Bot 🤖
+            Bot Avançado 🤖
           </button>
           <button type="button" class="btn-secondary" id="btn-open-colors">
             🎨 Cores &amp; 3D

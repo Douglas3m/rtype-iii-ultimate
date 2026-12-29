@@ -53,32 +53,125 @@ window.RTypeEnemies3D = (() => {
     return m;
   }
 
-  function getBossMesh(r, hpRatio) {
+  function getBossMesh(r, hpRatio, shape = 'dreadnought') {
     const bucket = hpRatio > 0.66 ? 3 : hpRatio > 0.34 ? 2 : 1;
-    const key = `${Math.round(r)}_${bucket}`;
+    const key = `${shape}_${Math.round(r)}_${bucket}`;
     let m = bossCache.get(key);
     if (m) return m;
-    const verts = [
-      [-r * 1.05, 0, 0.2], [r * 0.85, 0, r * 0.38], [0, 0, r * 0.62], [r * 0.92, 0, 0],
-      [-r * 0.15, -r * 0.6, 0.1], [-r * 0.15, r * 0.6, 0.1], [r * 0.68, -r * 0.68, 0], [r * 0.68, r * 0.68, 0]
-    ];
-    const faces = [
-      { idx: [0, 4, 2], mat: 'hull' }, { idx: [0, 2, 5], mat: 'hull' },
-      { idx: [2, 4, 6], mat: 'core' }, { idx: [2, 7, 5], mat: 'core' },
-      { idx: [2, 6, 1], mat: 'hull' }, { idx: [2, 1, 7], mat: 'hull' },
-      { idx: [1, 6, 3], mat: 'accent' }, { idx: [1, 3, 7], mat: 'accent' }
-    ];
-    // Mandíbulas / asas blindadas que quebram conforme o HP cai!
-    if (bucket >= 2) {
-      const b = verts.length;
-      verts.push([-r * 0.1, -r * 0.52, 2], [-r * 0.75, -r * 1.35, -3], [r * 0.6, -r * 1.25, 2], [r * 0.58, -r * 0.6, 2]);
-      faces.push({ idx: [b, b + 1, b + 2], mat: 'accent', doubleSided: true }, { idx: [b, b + 2, b + 3], mat: 'hull', doubleSided: true });
+
+    const verts = [];
+    const faces = [];
+
+    if (shape === 'citadel') {
+      // Fortaleza Monólito Vertical Cristalina (alta, blindada e angular)
+      verts.push(
+        [-r * 0.9, 0, 0.2], [0, -r * 1.15, 0.1], [r * 0.85, -r * 0.72, 0.2],
+        [r * 0.95, 0, r * 0.5], [r * 0.85, r * 0.72, 0.2], [0, r * 1.15, 0.1],
+        [0, 0, r * 0.78]
+      );
+      faces.push(
+        { idx: [0, 1, 6], mat: 'hull' }, { idx: [1, 2, 6], mat: 'accent' },
+        { idx: [2, 3, 6], mat: 'core' }, { idx: [3, 4, 6], mat: 'core' },
+        { idx: [4, 5, 6], mat: 'accent' }, { idx: [5, 0, 6], mat: 'hull' }
+      );
+      if (bucket >= 2) {
+        const b = verts.length;
+        verts.push([-r * 0.4, -r * 1.0, 2], [-r * 1.15, -r * 0.75, 0], [-r * 0.2, -r * 1.48, -2]);
+        faces.push({ idx: [b, b + 1, b + 2], mat: 'accent', doubleSided: true });
+      }
+      if (bucket >= 3) {
+        const b = verts.length;
+        verts.push([-r * 0.4, r * 1.0, 2], [-r * 1.15, r * 0.75, 0], [-r * 0.2, r * 1.48, -2]);
+        faces.push({ idx: [b, b + 2, b + 1], mat: 'accent', doubleSided: true });
+      }
+    } else if (shape === 'hydra') {
+      // Hidra Biomecânica Tridente (3 cristas frontais ameaçadoras)
+      verts.push(
+        [-r * 1.25, 0, 0.4], [-r * 0.95, -r * 0.75, 0.2], [-r * 0.95, r * 0.75, 0.2],
+        [0, 0, r * 0.72], [r * 0.95, -r * 0.55, 0], [r * 0.95, r * 0.55, 0], [r * 1.15, 0, 0.2]
+      );
+      faces.push(
+        { idx: [0, 1, 3], mat: 'accent' }, { idx: [0, 3, 2], mat: 'accent' },
+        { idx: [1, 4, 3], mat: 'hull' }, { idx: [3, 5, 2], mat: 'hull' },
+        { idx: [3, 4, 6], mat: 'core' }, { idx: [3, 6, 5], mat: 'core' }
+      );
+      if (bucket >= 2) {
+        const b = verts.length;
+        verts.push([-r * 0.5, -r * 0.65, 2], [-r * 1.35, -r * 1.1, 1], [r * 0.3, -r * 1.2, -2]);
+        faces.push({ idx: [b, b + 1, b + 2], mat: 'hull', doubleSided: true });
+      }
+      if (bucket >= 3) {
+        const b = verts.length;
+        verts.push([-r * 0.5, r * 0.65, 2], [-r * 1.35, r * 1.1, 1], [r * 0.3, r * 1.2, -2]);
+        faces.push({ idx: [b, b + 2, b + 1], mat: 'hull', doubleSided: true });
+      }
+    } else if (shape === 'leviathan') {
+      // Leviatã Manta Espacial (asas varridas gigantes + pinças longas)
+      verts.push(
+        [-r * 1.35, -r * 0.35, 0.3], [-r * 1.35, r * 0.35, 0.3], [-r * 0.45, 0, r * 0.55],
+        [r * 0.25, -r * 1.42, -2], [r * 0.25, r * 1.42, -2], [r * 1.05, 0, r * 0.25], [r * 0.2, 0, r * 0.68]
+      );
+      faces.push(
+        { idx: [0, 3, 2], mat: 'accent', doubleSided: true }, { idx: [1, 2, 4], mat: 'accent', doubleSided: true },
+        { idx: [2, 3, 6], mat: 'hull', doubleSided: true }, { idx: [2, 6, 4], mat: 'hull', doubleSided: true },
+        { idx: [6, 3, 5], mat: 'core', doubleSided: true }, { idx: [6, 5, 4], mat: 'core', doubleSided: true }
+      );
+    } else if (shape === 'starforge') {
+      // Anel Estelar Orbital (octógono blindado ao redor de núcleo flutuante)
+      verts.push([0, 0, r * 0.72]); // 0: centro
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rad = i % 2 === 0 ? r * 1.18 : r * 0.86;
+        verts.push([Math.cos(a) * rad, Math.sin(a) * rad, i % 2 === 0 ? 3 : -2]);
+      }
+      for (let i = 0; i < 8; i++) {
+        const n = 1 + ((i + 1) % 8);
+        faces.push({ idx: [0, 1 + i, n], mat: i % 2 === 0 ? 'accent' : 'hull', doubleSided: true });
+      }
+    } else if (shape === 'emperor') {
+      // Imperador Bydo Supremo (nave-mãe colossal em X coroada!)
+      verts.push(
+        [-r * 1.2, 0, 0.3], [0, 0, r * 0.85], [r * 1.15, 0, 0.2],
+        [-r * 0.3, -r * 0.7, 0.2], [-r * 0.3, r * 0.7, 0.2],
+        [r * 0.65, -r * 0.8, 0.1], [r * 0.65, r * 0.8, 0.1]
+      );
+      faces.push(
+        { idx: [0, 3, 1], mat: 'core' }, { idx: [0, 1, 4], mat: 'core' },
+        { idx: [1, 3, 5], mat: 'hull' }, { idx: [1, 6, 4], mat: 'hull' },
+        { idx: [1, 5, 2], mat: 'accent' }, { idx: [1, 2, 6], mat: 'accent' }
+      );
+      // 4 lâminas colossais em X
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          const b = verts.length;
+          verts.push([sx * r * 0.25, sy * r * 0.55, 2], [sx * r * 1.12, sy * r * 1.38, -2], [sx * r * 0.75, sy * r * 0.62, 1]);
+          faces.push({ idx: [b, b + 1, b + 2], mat: sx < 0 ? 'accent' : 'hull', doubleSided: true });
+        }
+      }
+    } else {
+      // Dreadnought Clássico (mandíbulas blindadas que quebram conforme o HP cai)
+      verts.push(
+        [-r * 1.05, 0, 0.2], [r * 0.85, 0, r * 0.38], [0, 0, r * 0.62], [r * 0.92, 0, 0],
+        [-r * 0.15, -r * 0.6, 0.1], [-r * 0.15, r * 0.6, 0.1], [r * 0.68, -r * 0.68, 0], [r * 0.68, r * 0.68, 0]
+      );
+      faces.push(
+        { idx: [0, 4, 2], mat: 'hull' }, { idx: [0, 2, 5], mat: 'hull' },
+        { idx: [2, 4, 6], mat: 'core' }, { idx: [2, 7, 5], mat: 'core' },
+        { idx: [2, 6, 1], mat: 'hull' }, { idx: [2, 1, 7], mat: 'hull' },
+        { idx: [1, 6, 3], mat: 'accent' }, { idx: [1, 3, 7], mat: 'accent' }
+      );
+      if (bucket >= 2) {
+        const b = verts.length;
+        verts.push([-r * 0.1, -r * 0.52, 2], [-r * 0.75, -r * 1.35, -3], [r * 0.6, -r * 1.25, 2], [r * 0.58, -r * 0.6, 2]);
+        faces.push({ idx: [b, b + 1, b + 2], mat: 'accent', doubleSided: true }, { idx: [b, b + 2, b + 3], mat: 'hull', doubleSided: true });
+      }
+      if (bucket >= 3) {
+        const b = verts.length;
+        verts.push([-r * 0.1, r * 0.52, 2], [-r * 0.75, r * 1.35, -3], [r * 0.6, r * 1.25, 2], [r * 0.58, r * 0.6, 2]);
+        faces.push({ idx: [b, b + 2, b + 1], mat: 'accent', doubleSided: true }, { idx: [b, b + 3, b + 2], mat: 'hull', doubleSided: true });
+      }
     }
-    if (bucket >= 3) {
-      const b = verts.length;
-      verts.push([-r * 0.1, r * 0.52, 2], [-r * 0.75, r * 1.35, -3], [r * 0.6, r * 1.25, 2], [r * 0.58, r * 0.6, 2]);
-      faces.push({ idx: [b, b + 2, b + 1], mat: 'accent', doubleSided: true }, { idx: [b, b + 3, b + 2], mat: 'hull', doubleSided: true });
-    }
+
     m = { verts, faces };
     bossCache.set(key, m);
     return m;
@@ -143,11 +236,20 @@ window.RTypeEnemies3D = (() => {
 
   function drawBoss3D(ctx, boss, time) {
     const ratio = boss.maxHp > 0 ? boss.hp / boss.maxHp : 1;
-    const mesh = getBossMesh(boss.r || 56, ratio);
-    const rx = Math.sin(time * 1.5) * 0.25;
+    const shape = boss.shape || 'dreadnought';
+    const mesh = getBossMesh(boss.r || boss.radius || 56, ratio, shape);
+    const rx = shape === 'starforge' ? time * 0.85 : Math.sin(time * 1.5) * 0.25;
     const ry = 0.22 + Math.cos(time * 1.1) * 0.08;
+    const hullMap = {
+      dreadnought: '#5b1124',
+      hydra:       '#3b0764',
+      citadel:     '#0c4a6e',
+      leviathan:   '#7c2d12',
+      starforge:   '#1e1b4b',
+      emperor:     '#450a0a'
+    };
     renderMesh(ctx, boss.x, boss.y, mesh, rx, ry, {
-      hull: '#5b1124',
+      hull: hullMap[shape] || '#5b1124',
       accent: boss.color || '#f43f5e',
       core: boss.accent || '#fde047'
     }, boss.hitFlash || 0);
