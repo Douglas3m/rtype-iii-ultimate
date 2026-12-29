@@ -16,6 +16,8 @@
   const forceCards = document.querySelectorAll('.force-card');
   const modeButtons = document.querySelectorAll('.mode-btn');
   const btnStart = document.getElementById('btn-start');
+  const btnStartBot = document.getElementById('btn-start-bot');
+  const btnBot = document.getElementById('btn-bot');
   const btnContinueSaved = document.getElementById('btn-continue-saved');
   const btnOpenColors = document.getElementById('btn-open-colors');
   const btnMusicDialog = document.getElementById('btn-music-dialog');
@@ -152,19 +154,29 @@
   let atomAngle = 0;
   const MAX_ORBIT_ATOMS = 12;
 
-  // Arsenal 5 Modos (Atalho F4)
+  // Arsenal 7 Modos (Atalho F4)
   const WEAPON_MODES = {
-    standard: { label: '⚔️ Padrão', color: '#38bdf8' },
-    tesla:    { label: '⚡ Arco Tesla', color: '#7dd3fc' },
-    railgun:  { label: '🔫 Railgun', color: '#f43f5e' },
-    swarm:    { label: '🚀 Enxame', color: '#facc15' },
-    vortex:   { label: '🌀 Vórtice', color: '#c084fc' }
+    standard:     { label: '⚔️ Padrão', color: '#38bdf8' },
+    tesla:        { label: '⚡ Arco Tesla', color: '#7dd3fc' },
+    railgun:      { label: '🔫 Railgun', color: '#f43f5e' },
+    swarm:        { label: '🚀 Enxame', color: '#facc15' },
+    vortex:       { label: '🌀 Vórtice', color: '#c084fc' },
+    spread:       { label: '🌟 Leque 5x', color: '#34d399' },
+    homing_laser: { label: '🎯 Auto-Mira', color: '#fde047' }
   };
-  const WEAPON_MODE_ORDER = ['standard', 'tesla', 'railgun', 'swarm', 'vortex'];
+  const WEAPON_MODE_ORDER = ['standard', 'tesla', 'railgun', 'swarm', 'vortex', 'spread', 'homing_laser'];
   let activeWeaponMode = 'standard';
 
-  // Segunda Nave Aliada Bot (Atalho F3)
+  // Obstáculos Sobe/Desce, Flashes de Luz Dinâmicos, Revestimentos da Nave e Mira Precisa
+  let obstacles = [];
+  let obstacleTimer = 4.2;
+  let lightFlashes = [];
+  let currentAimAngle = 0;
+  let currentAimTarget = null;
+
+  // Segunda Nave Aliada Bot (Atalho F3) + Modo Bot Piloto Automático (Atalho F2)
   const wingman = { active: false, x: 95, y: H * 0.35, vy: 0, fireCd: 0 };
+  let botMode = false;
 
   // Cartas Roguelike acumuláveis
   let perks = { dmgMult: 1.0, fireRateMult: 1.0, wingmanTurbo: 0, scoreMult: 1.0 };
@@ -200,6 +212,7 @@
     y: H / 2,
     vy: 0,
     speedLevel: 2,
+    armorTier: 0, // Revestimento da nave (0..4): Titânio, Aço Plasma, Carbono Quântico, Aegis
     invuln: 0,
     fireCooldown: 0,
     missileCooldown: 0,
@@ -210,16 +223,17 @@
     overheatTimer: 0
   };
 
-  // Force Pod (Round / Shadow / Cyclone) com Evolução Própria NV 1–8
+  // Force Pod (Round / Shadow / Cyclone) com Evolução Própria NV 1–8 e Órbita Atiradora!
   const force = {
     active: true,
     type: 'round',
-    attached: 'front', // 'front' | 'back' | 'free'
+    attached: 'front', // 'front' | 'back' | 'free' (quando solto, ORBITA a nave e atira tanto quanto ela!)
     x: 170,
     y: H / 2,
     vx: 0,
     vy: 0,
     spin: 0,
+    orbitAngle: 0,
     weapon: 'none', // 'none' | 'red' | 'blue' | 'yellow'
     level: 1,
     podLevel: 1,
@@ -228,8 +242,42 @@
   };
 
   function getShipForm() {
-    const powerRank = stageIndex + 1 + Math.floor(score / 4000);
+    const powerRank = stageIndex + 1 + Math.floor(score / 3200) + (player.armorTier || 0) + Math.floor((force.podLevel || 1) / 2);
     return Math.max(1, Math.min(8, Math.ceil(powerRank / 2)));
+  }
+
+  function addLightFlash(x, y, radius, color) {
+    if (lightFlashes.length > 8) lightFlashes.shift();
+    lightFlashes.push({ x, y, r: radius, color, life: 0.22, maxLife: 0.22 });
+  }
+
+  function spawnObstaclePattern() {
+    const top = ceilingY();
+    const bot = floorY();
+    const playable = bot - top;
+    const roll = Math.random();
+    const w = 52 + Math.floor(Math.random() * 28);
+
+    if (roll < 0.34) {
+      // Pilar vindo do TETO -> obriga a DESCER!
+      const h = Math.round(playable * (0.42 + Math.random() * 0.16));
+      obstacles.push({ x: W + 40, y: top, w, h, fromTop: true, destructible: false, hp: 9999, hitFlash: 0 });
+    } else if (roll < 0.68) {
+      // Pilar vindo do CHÃO -> obriga a SUBIR!
+      const h = Math.round(playable * (0.42 + Math.random() * 0.16));
+      obstacles.push({ x: W + 40, y: bot - h, w, h, fromTop: false, destructible: false, hp: 9999, hitFlash: 0 });
+    } else if (roll < 0.86) {
+      // Portão estreito com abertura no meio (sobe/desce preciso estilo R-Type!)
+      const gap = Math.max(124, 152 - stageIndex * 4);
+      const gapY = top + 44 + Math.random() * Math.max(30, playable - gap - 88);
+      obstacles.push({ x: W + 40, y: top, w, h: Math.max(24, gapY - top), fromTop: true, destructible: false, hp: 9999, hitFlash: 0 });
+      obstacles.push({ x: W + 40, y: gapY + gap, w, h: Math.max(24, bot - (gapY + gap)), fromTop: false, destructible: false, hp: 9999, hitFlash: 0 });
+    } else {
+      // Barreira blindada DESTRUTÍVEL no centro (dá Revestimento/Power-Up ao destruir!)
+      const h = Math.round(playable * 0.36);
+      const y = top + (playable - h) * (0.2 + Math.random() * 0.6);
+      obstacles.push({ x: W + 40, y, w: 46, h, fromTop: false, destructible: true, hp: 70 + stageIndex * 25, hitFlash: 0 });
+    }
   }
 
   function addAtoms(amount) {
@@ -469,6 +517,9 @@
     stageClearTimer = 0;
     boss = null;
 
+    obstacles = [];
+    obstacleTimer = 3.8;
+    lightFlashes = [];
     bullets = [];
     enemyBullets = [];
     enemies = [];
@@ -525,6 +576,10 @@
     }
     if (btnWeaponMode) btnWeaponMode.textContent = WEAPON_MODES[activeWeaponMode].label;
     if (btnToggle3D) btnToggle3D.textContent = render3D ? '🧊 3D: ON' : '📐 2D: ON';
+    if (btnBot) {
+      btnBot.textContent = botMode ? 'Bot: ON 🤖' : 'Bot: OFF';
+      btnBot.classList.toggle('active', botMode);
+    }
 
     const weaponNames = {
       none: 'PADRÃO',
@@ -614,17 +669,12 @@
     AudioFX.playForceToggle();
     addForcePodXP(4);
     if (force.attached !== 'free') {
-      const dir = force.attached === 'front' ? 1 : -1;
       force.attached = 'free';
-      force.vx = dir * FORCE_TYPES[force.type].speed;
-      force.vy = 0;
+      force.orbitAngle = Math.atan2(force.y - player.y, force.x - player.x);
+      spawnPopup(force.x, force.y - 20, '🟠 FORCE EM ÓRBITA DE COMBATE!', FORCE_TYPES[force.type].color);
     } else {
-      // Chama de volta em direção à R-90
-      const dx = player.x - force.x;
-      const dy = player.y - force.y;
-      const d = Math.hypot(dx, dy) || 1;
-      force.vx = (dx / d) * 380;
-      force.vy = (dy / d) * 380;
+      force.attached = 'front';
+      spawnPopup(player.x, player.y - 26, '🟠 FORCE ACOPLADO!', FORCE_TYPES[force.type].color);
     }
     updateHUD();
   }
@@ -654,21 +704,54 @@
 
     player.fireCooldown = 0.14;
     AudioFX.playShot(false, activeWeaponMode, 0);
-    const baseDmg = Math.round(10 * perks.dmgMult);
-    bullets.push({
-      x: player.x + 24,
-      y: player.y,
-      vx: 740,
-      vy: 0,
-      w: activeWeaponMode === 'railgun' ? 38 : 18,
-      h: activeWeaponMode === 'railgun' ? 6 : 4,
-      damage: activeWeaponMode === 'railgun' ? Math.round(baseDmg * 1.9) : baseDmg,
-      pierce: activeWeaponMode === 'railgun',
-      color: WEAPON_MODES[activeWeaponMode].color,
-      core: '#ffffff'
-    });
+    const sForm = getShipForm();
+    const baseDmg = Math.round((10 + (sForm - 1) * 2.5) * perks.dmgMult * (1 + (player.armorTier || 0) * 0.15));
 
-    // Efeitos especiais dos 5 Modos de Arma (Atalho F4)
+    // Armas EVOLUEM JUNTO COM A NAVE (1 -> 2 -> 3 -> 4 -> 5 feixes conforme a Forma 3D 1..8!)
+    const mainOffsets =
+      sForm >= 7 ? [-14, -7, 0, 7, 14] :
+      sForm >= 5 ? [-11, -4, 4, 11] :
+      sForm >= 3 ? [-9, 0, 9] :
+      sForm >= 2 ? [-5, 5] : [0];
+
+    for (const offY of mainOffsets) {
+      bullets.push({
+        x: player.x + 26,
+        y: player.y + offY,
+        vx: 760 + sForm * 15,
+        vy: 0,
+        w: activeWeaponMode === 'railgun' ? 40 + sForm * 3 : 18 + sForm,
+        h: activeWeaponMode === 'railgun' ? 6 + sForm * 0.4 : 4,
+        damage: activeWeaponMode === 'railgun' ? Math.round(baseDmg * 1.9) : baseDmg,
+        pierce: activeWeaponMode === 'railgun',
+        color: WEAPON_MODES[activeWeaponMode].color,
+        core: '#ffffff'
+      });
+    }
+    addLightFlash(player.x + 28, player.y, 44 + sForm * 4, WEAPON_MODES[activeWeaponMode].color);
+
+    // Pods giratórios acoplados na nave (Forma 2+) VIRAM e atiram com precisão no inimigo mais próximo!
+    if (sForm >= 2 && currentAimTarget) {
+      const podYs = sForm >= 4 ? [-22, 22] : [-18];
+      const cosA = Math.cos(currentAimAngle);
+      const sinA = Math.sin(currentAimAngle);
+      for (const py of podYs) {
+        bullets.push({
+          x: player.x + 4,
+          y: player.y + py,
+          vx: cosA * 720,
+          vy: sinA * 720,
+          w: 14,
+          h: 3.5,
+          damage: Math.round(baseDmg * 0.75),
+          pierce: false,
+          color: '#fde047',
+          core: '#ffffff'
+        });
+      }
+    }
+
+    // Efeitos especiais dos 7 Modos de Arma (Atalho F4)
     if (activeWeaponMode === 'tesla' && enemies.length > 0) {
       const chain = enemies.filter((e) => e.x > player.x && e.x < W).sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y)).slice(0, 2);
       let px = player.x + 24, py = player.y;
@@ -682,6 +765,7 @@
       }
     } else if (activeWeaponMode === 'railgun') {
       teslaBeams.push({ x1: player.x + 24, y1: player.y, x2: W, y2: player.y, life: 0.16, color: '#f43f5e' });
+      addLightFlash(player.x + 60, player.y, 110, '#f43f5e');
     } else if (activeWeaponMode === 'swarm') {
       for (const sy of [-12, 12]) {
         bullets.push({
@@ -695,6 +779,25 @@
         ne.hp -= Math.round(baseDmg * 0.45);
         ne.x += 6;
         ne.hitFlash = 0.12;
+      }
+    } else if (activeWeaponMode === 'spread') {
+      // Leque 5x: cobre cima e baixo entre obstáculos!
+      const angles = [-0.32, -0.16, 0.16, 0.32];
+      for (const a of angles) {
+        bullets.push({
+          x: player.x + 22, y: player.y, vx: Math.cos(a) * 690, vy: Math.sin(a) * 690,
+          w: 14, h: 4, damage: Math.round(baseDmg * 0.72), pierce: false, color: '#34d399', core: '#ffffff'
+        });
+      }
+    } else if (activeWeaponMode === 'homing_laser') {
+      // Laser Auto-Mira Preciso: vira e trava no inimigo mais próximo!
+      const tgt = currentAimTarget;
+      const ang = tgt ? currentAimAngle : 0;
+      for (const off of [-8, 8]) {
+        bullets.push({
+          x: player.x + 22, y: player.y + off, vx: Math.cos(ang) * 740, vy: Math.sin(ang) * 740,
+          w: 16, h: 4, damage: Math.round(baseDmg * 0.9), pierce: false, homing: true, color: '#fde047', core: '#ffffff'
+        });
       }
     }
 
@@ -1113,11 +1216,52 @@
       updateHUD();
     }
 
-    // Movimento da R-90 Ragnarok
+    // Movimento da R-90 Ragnarok (Manual ou Modo Bot com desvio de obstáculos e tiros!)
     const speedTable = [195, 265, 340, 420];
     const spd = speedTable[player.speedLevel - 1] || 265;
     let mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     let my = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+
+    if (botMode) {
+      let desiredX = 140;
+      let desiredY = H * 0.5;
+
+      if (currentAimTarget) {
+        desiredY = currentAimTarget.y;
+      } else if (powerups.length > 0) {
+        desiredY = powerups[0].y;
+        desiredX = Math.min(W * 0.55, Math.max(90, powerups[0].x));
+      }
+
+      for (const ob of obstacles) {
+        if (ob.x + ob.w > player.x - 24 && ob.x < player.x + 230) {
+          if (ob.fromTop) {
+            desiredY = Math.max(desiredY, ob.y + ob.h + 44);
+          } else if (ob.y + ob.h >= floorY() - 10) {
+            desiredY = Math.min(desiredY, ob.y - 44);
+          } else {
+            desiredY = player.y < ob.y + ob.h * 0.5 ? ob.y - 40 : ob.y + ob.h + 40;
+          }
+        }
+      }
+
+      for (const eb of enemyBullets) {
+        if (eb.x > player.x - 10 && eb.x < player.x + 130 && Math.abs(eb.y - player.y) < 38) {
+          desiredY += player.y >= eb.y ? 68 : -68;
+          break;
+        }
+      }
+
+      desiredY = Math.max(ceilingY() + 26, Math.min(floorY() - 26, desiredY));
+      mx = Math.abs(desiredX - player.x) > 10 ? Math.sign(desiredX - player.x) : 0;
+      my = Math.abs(desiredY - player.y) > 8 ? Math.sign(desiredY - player.y) : 0;
+
+      firePrimaryShot();
+      if (force.attached !== 'free' && (enemies.length >= 3 || boss)) {
+        toggleForcePod();
+      }
+    }
+
     if (mx && my) {
       mx *= 0.7071;
       my *= 0.7071;
@@ -1198,8 +1342,29 @@
       }
     }
 
-    // Movimento do Force Pod
-    force.spin += (force.type === 'cyclone' && force.attached === 'free' ? 16 : 4) * dt;
+    // Mira precisa dos pods giratórios: encontra o inimigo/chefe mais próximo na frente da nave
+    currentAimTarget = null;
+    let bestAimDist = 520;
+    if (boss) {
+      currentAimTarget = boss;
+      bestAimDist = Math.hypot(boss.x - player.x, boss.y - player.y);
+    }
+    for (const e of enemies) {
+      if (e.x < player.x - 40) continue;
+      const d = Math.hypot(e.x - player.x, e.y - player.y);
+      if (d < bestAimDist) {
+        bestAimDist = d;
+        currentAimTarget = e;
+      }
+    }
+    if (currentAimTarget) {
+      currentAimAngle = Math.atan2(currentAimTarget.y - player.y, currentAimTarget.x - player.x);
+    } else {
+      currentAimAngle = 0;
+    }
+
+    // Movimento do Force Pod: quando SOLTO, orbita em 360° ao redor da nave e ATIRA TANTO QUANTO A MESMA!
+    force.spin += (force.type === 'cyclone' && force.attached === 'free' ? 16 : 4.5) * dt;
     if (force.attached === 'front') {
       force.x += (player.x + 36 - force.x) * Math.min(1, dt * 18);
       force.y += (player.y - force.y) * Math.min(1, dt * 18);
@@ -1207,26 +1372,92 @@
       force.x += (player.x - 36 - force.x) * Math.min(1, dt * 18);
       force.y += (player.y - force.y) * Math.min(1, dt * 18);
     } else {
-      // Force solto: comportamento específico por tipo
-      if (force.type === 'shadow') {
-        // Shadow Force espelha verticalmente/suavemente a nave!
-        force.vx *= 0.94;
-        force.x = Math.max(40, Math.min(W - 40, force.x + force.vx * dt));
-        force.y += (player.y - force.y) * Math.min(1, dt * 5);
-      } else {
-        force.vx *= 0.96;
-        force.vy *= 0.96;
-        force.x = Math.max(40, Math.min(W - 40, force.x + force.vx * dt));
-        force.y = Math.max(ceilingY() + 16, Math.min(floorY() - 16, force.y + force.vy * dt));
-      }
+      // ÓRBITA ATIVA AO REDOR DA NAVE!
+      force.orbitAngle = (force.orbitAngle || 0) + (2.9 + (force.podLevel || 1) * 0.15) * dt;
+      const orbitRx = 66 + (force.podLevel || 1) * 3;
+      const orbitRy = 52 + (force.podLevel || 1) * 2.5;
+      const desiredFx = Math.max(24, Math.min(W - 24, player.x + Math.cos(force.orbitAngle) * orbitRx));
+      const desiredFy = Math.max(ceilingY() + 14, Math.min(floorY() - 14, player.y + Math.sin(force.orbitAngle) * orbitRy));
+      force.x += (desiredFx - force.x) * Math.min(1, dt * 14);
+      force.y += (desiredFy - force.y) * Math.min(1, dt * 14);
 
-      // Reacopla se encostar na R-90 (na frente ou atrás dependendo do lado!)
-      const dPlayer = Math.hypot(force.x - player.x, force.y - player.y);
-      if (dPlayer < 32 && Math.abs(force.vx) < 280) {
-        force.attached = force.x >= player.x ? 'front' : 'back';
-        AudioFX.playForceToggle();
-        updateHUD();
+      // Atira TANTO QUANTO A NAVE (mesma potência, cadência e mira precisa nos inimigos!)
+      if (force.fireCooldown <= 0 && (enemies.length > 0 || boss || keys.fire)) {
+        force.fireCooldown = Math.max(0.11, 0.18 / (perks.fireRateMult || 1));
+        const fDmg = Math.round(10 * perks.dmgMult * (1 + (force.podLevel - 1) * 0.12));
+        const ang = currentAimTarget ? Math.atan2(currentAimTarget.y - force.y, currentAimTarget.x - force.x) : 0;
+        bullets.push({
+          x: force.x + Math.cos(ang) * 14,
+          y: force.y + Math.sin(ang) * 14,
+          vx: Math.cos(ang) * 740,
+          vy: Math.sin(ang) * 740,
+          w: 18,
+          h: 4.5,
+          damage: fDmg,
+          pierce: activeWeaponMode === 'railgun',
+          homing: activeWeaponMode === 'swarm' || activeWeaponMode === 'homing_laser',
+          color: FORCE_TYPES[force.type].color,
+          core: '#ffffff'
+        });
+        addForcePodXP(1);
       }
+    }
+
+    // Obstáculos onde SOBE e DESCE (antes do Chefe)
+    if (!boss && stageClearTimer === 0) {
+      obstacleTimer -= dt;
+      if (obstacleTimer <= 0) {
+        spawnObstaclePattern();
+        obstacleTimer = Math.max(2.6, 4.8 - stageIndex * 0.22);
+      }
+    }
+    const obScroll = (boss ? 60 : 145) * dt;
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      const ob = obstacles[i];
+      ob.x -= obScroll;
+      if (ob.hitFlash > 0) ob.hitFlash -= dt;
+
+      // Colisão de projéteis com obstáculos
+      for (let j = bullets.length - 1; j >= 0; j--) {
+        const b = bullets[j];
+        if (b.x + b.w * 0.5 > ob.x && b.x - b.w * 0.5 < ob.x + ob.w && b.y + b.h * 0.5 > ob.y && b.y - b.h * 0.5 < ob.y + ob.h) {
+          if (ob.destructible) {
+            ob.hp -= b.damage;
+            ob.hitFlash = 0.1;
+            if (!b.pierce) bullets.splice(j, 1);
+            if (ob.hp <= 0) {
+              AudioFX.playExplosion(false);
+              spawnExplosion(ob.x + ob.w / 2, ob.y + ob.h / 2, '#facc15', 22);
+              addLightFlash(ob.x + ob.w / 2, ob.y + ob.h / 2, 110, '#fde047');
+              score += 500;
+              // Solta cápsula de Revestimento (armor) ou Armamento!
+              powerups.push({
+                x: ob.x + ob.w / 2,
+                y: ob.y + ob.h / 2,
+                type: Math.random() < 0.65 ? 'armor' : 'red',
+                vy: 0
+              });
+              obstacles.splice(i, 1);
+              break;
+            }
+          } else if (!b.pierce) {
+            spawnExplosion(b.x, b.y, '#94a3b8', 3);
+            bullets.splice(j, 1);
+          }
+        }
+      }
+      if (!obstacles[i]) continue;
+
+      // Colisão da R-90 com obstáculo sólido
+      if (player.x + 16 > ob.x && player.x - 16 < ob.x + ob.w && player.y + 11 > ob.y && player.y - 11 < ob.y + ob.h) {
+        damagePlayer();
+      }
+      if (ob.x + ob.w < -40) obstacles.splice(i, 1);
+    }
+
+    for (let i = lightFlashes.length - 1; i >= 0; i--) {
+      lightFlashes[i].life -= dt;
+      if (lightFlashes[i].life <= 0) lightFlashes.splice(i, 1);
     }
 
     // Progressão da Fase e Spawn
@@ -1494,6 +1725,13 @@
         } else if (p.type === 'missile') {
           player.hasMissiles = true;
           label = 'MÍSSEIS ATIVOS!';
+        } else if (p.type === 'armor') {
+          player.armorTier = Math.min(4, (player.armorTier || 0) + 1);
+          outerShield++;
+          shieldIntegrity = 100;
+          const armorNames = ['', 'TITÂNIO', 'AÇO PLASMA', 'CARBONO QUÂNTICO', 'AEGIS DOURADO'];
+          label = `🛡️ REVESTIMENTO ${armorNames[player.armorTier]}!`;
+          addLightFlash(player.x, player.y, 130, '#fde047');
         } else if (p.type === 'speed') {
           player.speedLevel = Math.min(4, player.speedLevel + 1);
           label = `VELOCIDADE ${player.speedLevel}`;
@@ -1540,6 +1778,20 @@
     }
 
     Renderer.drawBackground(ctx, currentStage(), scrollX, stars, animTime, prefersReducedMotion);
+    Renderer.drawObstacles?.(ctx, obstacles, currentStage(), animTime);
+
+    // Flashes de luz dinâmicos (cores vivas e realismo de iluminação sem shadowBlur!)
+    for (let i = 0; i < lightFlashes.length; i++) {
+      const lf = lightFlashes[i];
+      const a = Math.max(0, (lf.life / lf.maxLife) * 0.24);
+      ctx.save();
+      ctx.fillStyle = lf.color;
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      ctx.arc(lf.x, lf.y, lf.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Ondas de choque
     for (const sw of shockwaves) {
@@ -1641,6 +1893,9 @@
       Renderer.drawPlayerR90(ctx, player, animTime, {
         render3D,
         shipForm: getShipForm(),
+        armorTier: player.armorTier || 0,
+        aimAngle: currentAimAngle,
+        hasAimTarget: Boolean(currentAimTarget),
         skinId: selectedSkin,
         customColors
       });
@@ -1682,8 +1937,15 @@
     });
   });
 
-  btnStart.addEventListener('click', () => startCampaign(0));
-  btnContinueSaved?.addEventListener('click', () => resumeSavedGame());
+  btnStart.addEventListener('click', () => { botMode = false; startCampaign(0); });
+  btnStartBot?.addEventListener('click', () => { botMode = true; startCampaign(0); });
+  btnBot?.addEventListener('click', () => {
+    botMode = !botMode;
+    spawnPopup(player.x, player.y - 34, botMode ? '🤖 MODO BOT ATIVADO!' : '🎮 CONTROLE MANUAL', '#34d399');
+    updateHUD();
+    btnBot.blur();
+  });
+  btnContinueSaved?.addEventListener('click', () => { botMode = false; resumeSavedGame(); });
   btnHelp.addEventListener('click', () => helpDialog.showModal());
 
   btnToggleHud?.addEventListener('click', () => {
@@ -1867,6 +2129,13 @@
     }
     if (state !== 'playing') return;
 
+    if (e.key === 'F2') {
+      e.preventDefault();
+      botMode = !botMode;
+      spawnPopup(player.x, player.y - 34, botMode ? '🤖 MODO BOT ATIVADO!' : '🎮 CONTROLE MANUAL', '#34d399');
+      updateHUD();
+      return;
+    }
     if (e.key === 'F3') { e.preventDefault(); toggleWingman(); return; }
     if (e.key === 'F4') { e.preventDefault(); cycleWeaponMode(); return; }
 

@@ -186,6 +186,9 @@ window.RTypeRenderer = (() => {
         y: player.y,
         vy: player.vy || 0,
         shipForm: visualOpts.shipForm || 1,
+        armorTier: visualOpts.armorTier || 0,
+        aimAngle: visualOpts.aimAngle || 0,
+        hasAimTarget: Boolean(visualOpts.hasAimTarget),
         skinId: visualOpts.skinId || 'cyan',
         customColors: visualOpts.customColors || null,
         hyperActive: player.hyperTimer > 0,
@@ -684,8 +687,50 @@ window.RTypeRenderer = (() => {
     ctx.restore();
   }
 
+  function drawObstacles(ctx, obstacles, st, time) {
+    for (let i = 0; i < obstacles.length; i++) {
+      const ob = obstacles[i];
+      ctx.save();
+      const grad = ctx.createLinearGradient(ob.x, ob.y, ob.x, ob.y + ob.h);
+      if (ob.destructible) {
+        grad.addColorStop(0, ob.hitFlash > 0 ? '#ffffff' : '#b45309');
+        grad.addColorStop(0.5, '#78350f');
+        grad.addColorStop(1, '#451a03');
+      } else {
+        grad.addColorStop(0, '#334155');
+        grad.addColorStop(0.45, st.wallColor || '#1e293b');
+        grad.addColorStop(1, '#090d1a');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+
+      // Borda metálica iluminada (realismo de luz direcional)
+      ctx.strokeStyle = ob.destructible ? '#facc15' : (st.wallAccent || '#38bdf8');
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ob.x + 1, ob.y + 1, ob.w - 2, ob.h - 2);
+
+      // Reflexo especular superior
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(ob.x + 2, ob.y + 2, ob.w - 4, 4);
+
+      // Faixas de alerta estilo arcade R-Type nas extremidades
+      ctx.fillStyle = ob.destructible ? '#fde047' : '#f59e0b';
+      const stripeY = ob.fromTop ? ob.y + ob.h - 9 : ob.y + 3;
+      for (let sx = ob.x + 6; sx < ob.x + ob.w - 8; sx += 14) {
+        ctx.fillRect(sx, stripeY, 7, 5);
+      }
+
+      // Luz de energia pulsante no centro do pilar
+      const pulse = 0.45 + Math.sin(time * 5 + i) * 0.35;
+      ctx.fillStyle = ob.destructible ? `rgba(250, 204, 21, ${pulse.toFixed(2)})` : `${st.wallAccent}88`;
+      ctx.fillRect(ob.x + ob.w * 0.5 - 3, ob.y + 14, 6, Math.max(8, ob.h - 28));
+      ctx.restore();
+    }
+  }
+
   return {
     drawBackground,
+    drawObstacles,
     drawPlayerR90,
     drawForcePod,
     drawEnemy,

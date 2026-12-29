@@ -6,6 +6,9 @@ window.RTypeAudio = (() => {
   let ctx = null;
   let masterGain = null;
   let sfxGain = null;
+  let spaceDelay = null;
+  let spaceFeedback = null;
+  let spaceWetGain = null;
   let musicGain = null;
   let compressor = null;
   let whiteNoiseBuf = null;
@@ -113,7 +116,25 @@ window.RTypeAudio = (() => {
       sfxGain = ctx.createGain();
       musicGain = ctx.createGain();
 
+      // Eco Espacial Cinematográfico (DelayNode + Feedback filtrado em passa-baixa -> profundidade cósmica real!)
+      spaceDelay = ctx.createDelay(0.5);
+      spaceDelay.delayTime.setValueAtTime(0.16, ctx.currentTime);
+      spaceFeedback = ctx.createGain();
+      spaceFeedback.gain.setValueAtTime(0.28, ctx.currentTime);
+      const spaceFilter = ctx.createBiquadFilter();
+      spaceFilter.type = 'lowpass';
+      spaceFilter.frequency.setValueAtTime(1900, ctx.currentTime);
+      spaceWetGain = ctx.createGain();
+      spaceWetGain.gain.setValueAtTime(0.26, ctx.currentTime);
+
       sfxGain.connect(masterGain);
+      sfxGain.connect(spaceDelay);
+      spaceDelay.connect(spaceFilter);
+      spaceFilter.connect(spaceFeedback);
+      spaceFeedback.connect(spaceDelay);
+      spaceFilter.connect(spaceWetGain);
+      spaceWetGain.connect(masterGain);
+
       musicGain.connect(masterGain);
       masterGain.connect(compressor);
       compressor.connect(ctx.destination);

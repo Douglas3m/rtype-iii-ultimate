@@ -32,23 +32,25 @@ window.RTypeSpaceBG = (() => {
     g.fillStyle = grad;
     g.fillRect(0, 0, cw, ch);
 
-    // Via Láctea horizontal inclinada + poeira escura
+    // Via Láctea horizontal vibrante + nuvens cósmicas luminosas
     g.save();
     g.translate(cw * 0.5, ch * 0.5);
-    g.rotate(-0.22);
-    const band = g.createLinearGradient(0, -ch * 0.3, 0, ch * 0.3);
+    g.rotate(-0.2);
+    const band = g.createLinearGradient(0, -ch * 0.34, 0, ch * 0.34);
     band.addColorStop(0, 'rgba(0,0,0,0)');
-    band.addColorStop(0.5, 'rgba(180,214,255,0.13)');
+    band.addColorStop(0.28, `${st.wallAccent}18`);
+    band.addColorStop(0.5, 'rgba(200,232,255,0.22)');
+    band.addColorStop(0.72, 'rgba(147,112,255,0.16)');
     band.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = band;
-    g.fillRect(-cw, -ch * 0.3, cw * 2, ch * 0.6);
+    g.fillRect(-cw, -ch * 0.34, cw * 2, ch * 0.68);
 
-    for (let i = 0; i < 16; i++) {
-      const rx = (Math.random() - 0.5) * cw * 1.3;
-      const ry = (Math.random() - 0.5) * ch * 0.25;
-      const rad = 22 + Math.random() * 62;
+    for (let i = 0; i < 20; i++) {
+      const rx = (Math.random() - 0.5) * cw * 1.35;
+      const ry = (Math.random() - 0.5) * ch * 0.28;
+      const rad = 24 + Math.random() * 68;
       const rg = g.createRadialGradient(rx, ry, 2, rx, ry, rad);
-      rg.addColorStop(0, i % 3 === 0 ? `${st.wallAccent}24` : 'rgba(205,224,255,0.1)');
+      rg.addColorStop(0, i % 2 === 0 ? `${st.wallAccent}34` : 'rgba(215,238,255,0.16)');
       rg.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = rg;
       g.beginPath();
@@ -56,6 +58,14 @@ window.RTypeSpaceBG = (() => {
       g.fill();
     }
     g.restore();
+
+    // Fonte de luz estelar distante no canto superior direito (iluminação realista do setor!)
+    const starLight = g.createRadialGradient(cw * 0.84, ch * 0.18, 4, cw * 0.84, ch * 0.18, cw * 0.36);
+    starLight.addColorStop(0, 'rgba(255,255,255,0.32)');
+    starLight.addColorStop(0.25, `${st.wallAccent}2e`);
+    starLight.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = starLight;
+    g.fillRect(0, 0, cw, ch);
 
     const vig = g.createRadialGradient(cw * 0.5, ch * 0.5, Math.min(cw, ch) * 0.4, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.78);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
