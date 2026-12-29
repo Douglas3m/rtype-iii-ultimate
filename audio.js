@@ -360,9 +360,9 @@ window.RTypeAudio = (() => {
       bg.gain.setValueAtTime(heavy ? 0.28 : 0.21, now);
       bg.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.17 : 0.13));
       blast.connect(lp);
-      if (satCurve) {
+      if (warmDriveCurve) {
         const sh = ac.createWaveShaper();
-        sh.curve = satCurve;
+        sh.curve = warmDriveCurve;
         lp.connect(sh);
         sh.connect(bg);
       } else {

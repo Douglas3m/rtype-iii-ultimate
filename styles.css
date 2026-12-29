@@ -953,3 +953,32 @@ input[type="range"].boost-slider:focus-visible {
   color: #bae6fd;
   font-family: Consolas, monospace;
 }
+
+/* Seletor de 20 Mundos Aleatórios */
+.world-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 0 10px;
+  flex-wrap: wrap;
+}
+.world-picker-row label {
+  font-size: 0.78rem;
+  color: #bae6fd;
+  font-weight: 700;
+}
+.world-select {
+  background: rgba(15, 23, 42, 0.92);
+  color: #fde047;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-family: Consolas, monospace;
+  min-width: 220px;
+}
+.world-reroll-btn {
+  padding: 6px 10px !important;
+  font-size: 0.76rem !important;
+}

@@ -1,6 +1,6 @@
 (() => {
   const AudioFX = window.RTypeAudio;
-  const { FORCE_TYPES, STAGES, getStage } = window.RTypeStages;
+  const { FORCE_TYPES, STAGES, getStage, getInitialWorlds, rerollWorlds } = window.RTypeStages;
   const Renderer = window.RTypeRenderer;
   const SpaceBG = window.RTypeSpaceBG;
   const Ship3D = window.RTypeShip3D;
@@ -16,6 +16,9 @@
   const forceCards = document.querySelectorAll('.force-card');
   const shipCards = document.querySelectorAll('.ship-card');
   const modeButtons = document.querySelectorAll('.mode-btn');
+  const stageSelect = document.getElementById('stage-select');
+  const btnRerollWorlds = document.getElementById('btn-reroll-worlds');
+  let selectedStartStage = 0;
   const btnStart = document.getElementById('btn-start');
   const btnStartBotHuman = document.getElementById('btn-start-bot-human');
   const btnStartBot = document.getElementById('btn-start-bot');
@@ -975,7 +978,7 @@
           : 'linear-gradient(90deg, #22c55e, #38bdf8)';
       hudLifeHp.textContent = `${lifeHp}/${maxLifeHp}`;
     }
-    hudStage.textContent = gameMode === 'endless' ? `${String(stageIndex + 1).padStart(2, '0')} / ∞` : `${String(stageIndex + 1).padStart(2, '0')} / 06`;
+    hudStage.textContent = gameMode === 'endless' ? `${String(stageIndex + 1).padStart(2, '0')} / ∞` : `${String(stageIndex + 1).padStart(2, '0')} / 20`;
     if (hudShield) {
       hudShield.textContent = outerShield > 0 ? `🛡️ ${outerShield} (${Math.round(shieldIntegrity)}%)` : '🛡️ 0';
     }
@@ -2684,7 +2687,7 @@
     if (stageClearTimer > 0) {
       stageClearTimer -= dt;
       if (stageClearTimer <= 0) {
-        if (gameMode === 'endless' || stageIndex + 1 < STAGES.length) {
+        if (gameMode === 'endless' || stageIndex + 1 < 20) {
           openUpgradeDialog(stageIndex + 1);
         } else {
           triggerEndScreen(true);
@@ -3519,9 +3522,31 @@
     updateHUD();
   }
 
-  btnStart.addEventListener('click', () => { botMode = 'off'; startCampaign(0); });
-  btnStartBotHuman?.addEventListener('click', () => { botMode = 'human'; startCampaign(0); });
-  btnStartBot?.addEventListener('click', () => { botMode = 'pro'; startCampaign(0); });
+  function populateWorldsSelector() {
+    if (!stageSelect || typeof getInitialWorlds !== 'function') return;
+    const worlds = getInitialWorlds(20);
+    stageSelect.innerHTML = '';
+    worlds.forEach((w, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = w.shortName || w.name;
+      stageSelect.appendChild(opt);
+    });
+    selectedStartStage = Math.max(0, Math.min(19, selectedStartStage));
+    stageSelect.value = String(selectedStartStage);
+  }
+  populateWorldsSelector();
+  stageSelect?.addEventListener('change', () => {
+    selectedStartStage = Math.max(0, Math.min(19, Number(stageSelect.value || 0)));
+  });
+  btnRerollWorlds?.addEventListener('click', () => {
+    if (typeof rerollWorlds === 'function') rerollWorlds();
+    populateWorldsSelector();
+  });
+
+  btnStart.addEventListener('click', () => { botMode = 'off'; startCampaign(selectedStartStage); });
+  btnStartBotHuman?.addEventListener('click', () => { botMode = 'human'; startCampaign(selectedStartStage); });
+  btnStartBot?.addEventListener('click', () => { botMode = 'pro'; startCampaign(selectedStartStage); });
   btnBot?.addEventListener('click', () => {
     cycleBotMode();
     btnBot.blur();

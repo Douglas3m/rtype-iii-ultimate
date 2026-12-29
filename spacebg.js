@@ -255,7 +255,7 @@ window.RTypeSpaceBG = (() => {
     ctx.drawImage(backdropCache, 0, 0, width, height);
 
     // Fotografia Espacial Real da NASA (Hubble / James Webb) com parallax horizontal espelhado sem emenda!
-    const bgIdx = Math.max(0, (st.num || 1) - 1) % nasaImgs.length;
+    const bgIdx = (typeof st.bgIdx === 'number' ? st.bgIdx : Math.max(0, (st.num || 1) - 1)) % nasaImgs.length;
     const photo = nasaImgs[bgIdx];
     if (photo && photo.complete && photo.naturalWidth > 0) {
       const off = bgScrollX % (width * 2);

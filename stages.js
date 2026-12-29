@@ -156,13 +156,27 @@ window.RTypeStages = (() => {
   const MODE7_LIST = ['tunnel', 'organic_pulse', 'grid_floor', 'heat_wave', 'vortex_spin', 'bydo_core'];
   const BOSS_PATTERNS = ['spread_laser', 'bio_orbs', 'twin_turrets', 'magma_rain', 'phantom_ring', 'emperor_all'];
   const PROC_NAMES = [
-    'SETOR QUÂNTICO', 'NEBULOSA BYDO', 'ABISMO ESTELAR', 'CINTURÃO DE PLASMA',
-    'FORTALEZA ÔMEGA', 'CORREDOR HIPERNOVA', 'SANTUÁRIO SOMBRIO', 'DIMENSÃO ZERO'
+    'CATAPULTA ORBITAL', 'CINTURÃO BIOMECÂNICO', 'FORTALEZA CRIOGÊNICA', 'FORNALHA DE LAVA',
+    'VÓRTICE MODE 7', 'IMPÉRIO BYDO', 'SETOR QUÂNTICO', 'NEBULOSA DE CARINA',
+    'ABISMO ESTELAR', 'CINTURÃO DE PLASMA', 'FORTALEZA ÔMEGA', 'CORREDOR HIPERNOVA',
+    'SANTUÁRIO SOMBRIO', 'DIMENSÃO ZERO', 'PILARES DA CRIAÇÃO', 'GALÁXIA ANDRÔMEDA',
+    'NEBULOSA DO CARANGUEJO', 'REDEMOINHO CÓSMICO', 'NEBULOSA DE ÓRION', 'CAVERNA DE CRISTAL',
+    'ESTAÇÃO ECLIPSE', 'HORIZONTE DE EVENTOS', 'TEMPLO SOLAR', 'DESFILADEIRO TITAN'
   ];
   const PROC_BOSSES = [
-    'DREADNOUGHT BYDO', 'LEVIATÃ QUÂNTICO', 'TITÃ HIPERNOVA', 'ARCANJO SOMBRIO',
-    'COLOSSO PLASMA', 'SOBERANO ÔMEGA', 'DEVORADOR ESTELAR', 'NÚCLEO INFINITO'
+    'NECROSAUR CORE', 'BIO-HYDRA BYDO', 'CRYO-FORTRESS MK-III', 'MAGMA CRUSHER',
+    'PHANTOM DIMENSION', 'BYDO EMPEROR CORE', 'DREADNOUGHT BYDO', 'LEVIATÃ QUÂNTICO',
+    'TITÃ HIPERNOVA', 'ARCANJO SOMBRIO', 'COLOSSO PLASMA', 'SOBERANO ÔMEGA',
+    'DEVORADOR ESTELAR', 'NÚCLEO INFINITO', 'SENTINELA DE ÓRION', 'KRAKEN ORBITAL'
   ];
+
+  // Semente aleatória da sessão para gerar 20 mundos iniciais variados + infinitos mundos a partir da escolha!
+  let worldSeed = Math.floor(Math.random() * 999999) + 1;
+
+  function rerollWorlds() {
+    worldSeed = Math.floor(Math.random() * 999999) + 1;
+    return getInitialWorlds(20);
+  }
 
   function hslToHex(h, s, l) {
     h = ((h % 360) + 360) % 360; s /= 100; l /= 100;
@@ -178,36 +192,48 @@ window.RTypeStages = (() => {
   }
 
   function getStage(idx) {
-    if (idx >= 0 && idx < STAGES.length) return STAGES[idx];
-    const num = idx + 1;
-    const seed = Math.imul(num, 2654435761) >>> 0;
+    const num = Math.max(1, idx + 1);
+    const seed = Math.imul(num + worldSeed, 2654435761) >>> 0;
     const hue = seed % 360;
-    const accent = hslToHex((hue + 25) % 360, 90, 62);
+    const accent = hslToHex((hue + 28) % 360, 90, 62);
+    const nameIdx = ((seed >>> 4) + idx) % PROC_NAMES.length;
+    const bossIdx = ((seed >>> 9) + idx) % PROC_BOSSES.length;
+    const themes = ['catapult', 'bio', 'cryo', 'magma', 'vortex', 'bydo'];
     return {
       num,
-      name: `FASE ${String(num).padStart(2, '0')} • ${PROC_NAMES[(seed >>> 4) % PROC_NAMES.length]}`,
-      theme: 'procedural',
-      mode7: MODE7_LIST[idx % MODE7_LIST.length],
+      bgIdx: ((seed >>> 13) + idx) % 6,
+      name: `MUNDO ${String(num).padStart(2, '0')} • ${PROC_NAMES[nameIdx]}`,
+      shortName: `${String(num).padStart(2, '0')} • ${PROC_NAMES[nameIdx]}`,
+      theme: themes[(seed >>> 6) % themes.length],
+      mode7: MODE7_LIST[(seed >>> 2) % MODE7_LIST.length],
       bgTop: hslToHex(hue, 52, 8),
       bgBottom: hslToHex(hue, 58, 16),
       gridColor: `${accent}36`,
       wallColor: hslToHex(hue, 44, 22),
       wallAccent: accent,
-      hasCeiling: idx % 3 !== 2,
-      duration: Math.min(76, 56 + Math.floor(Math.log2(num) * 4)),
+      hasCeiling: ((seed >>> 11) % 4) !== 0,
+      duration: Math.min(76, 54 + Math.floor(Math.log2(num + 1) * 4)),
       boss: {
-        name: `${PROC_BOSSES[(seed >>> 8) % PROC_BOSSES.length]} MK-${num}`,
-        hp: Math.round(1450 + (num - 6) * 260),
+        name: `${PROC_BOSSES[bossIdx]} MK-${num}`,
+        hp: Math.round(480 + (num - 1) * 190),
         color: accent,
         accent: '#fde047',
-        pattern: BOSS_PATTERNS[idx % BOSS_PATTERNS.length]
+        pattern: BOSS_PATTERNS[(seed >>> 7) % BOSS_PATTERNS.length]
       }
     };
+  }
+
+  function getInitialWorlds(count = 20) {
+    const list = [];
+    for (let i = 0; i < count; i++) list.push(getStage(i));
+    return list;
   }
 
   return {
     FORCE_TYPES,
     STAGES,
-    getStage
+    getStage,
+    getInitialWorlds,
+    rerollWorlds
   };
 })();
