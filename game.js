@@ -32,8 +32,8 @@
     const vw = Math.max(320, window.innerWidth || W);
     const vh = Math.max(240, window.innerHeight || H);
     // Resolução interna adaptativa (trava 60 FPS em 4K, iGPU e celulares sem alterar proporção!)
-    const baseH = isMobDevice ? 540 : Math.min(680, Math.max(540, Math.round(vh * Math.min(1.15, window.devicePixelRatio || 1))));
-    const targetH = Math.max(380, Math.round(baseH * dynScale));
+    const baseH = isMobDevice ? 480 : Math.min(600, Math.max(480, Math.round(vh * Math.min(1.0, window.devicePixelRatio || 1))));
+    const targetH = Math.max(360, Math.round(baseH * dynScale));
     const aspect = vw / vh;
     canvasH = targetH;
     canvasW = Math.max(480, Math.round(targetH * aspect));
@@ -41,6 +41,8 @@
       canvas.width = canvasW;
       canvas.height = canvasH;
     }
+    ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'low';
     viewScale = Math.min(canvasW / W, canvasH / H);
     viewOffX = (canvasW - W * viewScale) * 0.5;
     viewOffY = (canvasH - H * viewScale) * 0.5;
@@ -4006,7 +4008,7 @@
 
     // Camada de Ambiente Escuro com Farol Volumétrico da Nave + Indicador de Ambiente/Direção
     if (state === 'playing') {
-      Renderer.drawForegroundCave?.(ctx, currentStage(), scrollX);
+      if (dynScale >= 0.85) Renderer.drawForegroundCave?.(ctx, currentStage(), scrollX);
       Renderer.drawDarknessOverlay?.(ctx, player, dayFactor);
       ctx.save();
       ctx.font = '700 11px Consolas, monospace';

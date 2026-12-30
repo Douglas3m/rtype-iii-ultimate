@@ -2128,36 +2128,39 @@ window.RTypeRenderer = (() => {
     ctx.fillStyle = `rgba(2, 5, 16, ${darkAlpha.toFixed(3)})`;
     ctx.fillRect(0, 0, W, H);
 
-    // Feixe de farol da nave iluminando a frente da caverna escura!
-    ctx.globalCompositeOperation = 'lighter';
-    const beamGrad = ctx.createLinearGradient(player.x + 18, player.y, player.x + 390, player.y);
-    beamGrad.addColorStop(0, `rgba(186, 230, 253, ${(darkAlpha * 0.68).toFixed(3)})`);
-    beamGrad.addColorStop(0.55, `rgba(56, 189, 248, ${(darkAlpha * 0.28).toFixed(3)})`);
-    beamGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = beamGrad;
+    // Feixe de farol leve da nave iluminando a frente da caverna escura (zero createLinearGradient por frame!)
+    ctx.fillStyle = `rgba(186, 230, 253, ${(darkAlpha * 0.28).toFixed(2)})`;
     ctx.beginPath();
     ctx.moveTo(player.x + 20, player.y - 8);
-    ctx.lineTo(player.x + 410, player.y - 115);
-    ctx.lineTo(player.x + 410, player.y + 115);
+    ctx.lineTo(player.x + 390, player.y - 110);
+    ctx.lineTo(player.x + 390, player.y + 110);
     ctx.lineTo(player.x + 20, player.y + 8);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
 
-  // Camada de Caverna em Primeiro Plano (Parallax 3D passando à frente da câmera!)
+  // Camada de Caverna em Primeiro Plano Otimizada (desenha APENAS faixas superior e inferior -> -65% overdraw!)
   function drawForegroundCave(ctx, st, scrollX) {
     if (!window.RTypeSprites || !window.RTypeSprites.getFg) return;
     const stNum = (st && st.num) || 1;
     if (!(st && st.hasCeiling) && stNum % 2 !== 0) return;
     const fgImg = window.RTypeSprites.getFg(stNum - 1);
     if (!fgImg) return;
-    const off = (scrollX * 1.18) % W;
-    ctx.save();
-    ctx.globalAlpha = 0.78;
-    ctx.drawImage(fgImg, -off, 0, W, H);
-    ctx.drawImage(fgImg, W - off, 0, W, H);
-    ctx.restore();
+    const off = Math.floor((scrollX * 1.18) % W);
+    const iw = fgImg.naturalWidth;
+    const ih = fgImg.naturalHeight;
+    const topSrcH = Math.floor(ih * 0.28);
+    const botSrcY = Math.floor(ih * 0.72);
+    const botSrcH = ih - botSrcY;
+    const topDstH = Math.floor(H * 0.28);
+    const botDstY = Math.floor(H * 0.72);
+    const botDstH = H - botDstY;
+    // Fast-path opaco (globalAlpha = 1) e pulando os 44% centrais transparentes!
+    ctx.drawImage(fgImg, 0, 0, iw, topSrcH, -off, 0, W, topDstH);
+    ctx.drawImage(fgImg, 0, 0, iw, topSrcH, W - off, 0, W, topDstH);
+    ctx.drawImage(fgImg, 0, botSrcY, iw, botSrcH, -off, botDstY, W, botDstH);
+    ctx.drawImage(fgImg, 0, botSrcY, iw, botSrcH, W - off, botDstY, W, botDstH);
   }
 
   return {

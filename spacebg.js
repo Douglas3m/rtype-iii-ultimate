@@ -185,15 +185,15 @@ window.RTypeSpaceBG = (() => {
     width = w;
     height = h;
     stars = [];
-    for (let i = 0; i < 130; i++) {
+    for (let i = 0; i < 65; i++) {
       const layer = Math.random() < 0.5 ? 0 : Math.random() < 0.8 ? 1 : 2;
       stars.push({
         x: Math.random() * width,
         y: Math.random() * height,
         layer,
         speed: [22, 56, 125][layer] + Math.random() * 20,
-        size: [1.0, 1.5, 2.3][layer],
-        alpha: 0.32 + layer * 0.22 + Math.random() * 0.18,
+        size: [1.0, 1.5, 2.2][layer],
+        alpha: 0.35 + layer * 0.22,
         rgb: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)],
         twinkle: Math.random() * Math.PI * 2
       });
@@ -272,37 +272,37 @@ window.RTypeSpaceBG = (() => {
       backdropKey = key;
     }
 
-    ctx.drawImage(backdropCache, 0, 0, dw, dh);
-
-    // Fundo HD do Mundo Atual (Espaço, Caverna, Labirinto ou Foto NASA) com cache LRU na GPU!
+    // Fundo HD do Mundo Atual (Espaço, Caverna, Labirinto ou Foto NASA) com ZERO overdraw duplo!
     const bgIdx = (typeof st.bgIdx === 'number' ? st.bgIdx : Math.max(0, (st.num || 1) - 1));
     const photo = getBgImage(bgIdx);
-    if (photo && photo.complete && photo.naturalWidth > 0) {
+    const hasPhoto = Boolean(photo && photo.complete && photo.naturalWidth > 0);
+    if (hasPhoto) {
       const tileH = dh;
       const tileW = Math.max(dw, Math.round(tileH * (photo.naturalWidth / photo.naturalHeight)));
-      const off = bgScrollX % (tileW * 2);
-      ctx.save();
-      ctx.globalAlpha = 0.62;
-      ctx.drawImage(photo, -off, 0, tileW, tileH);
-      ctx.save();
-      ctx.translate(tileW * 2 - off, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(photo, 0, 0, tileW, tileH);
-      ctx.restore();
-      if (off > tileW) {
+      const off = Math.floor(bgScrollX % (tileW * 2));
+      // Desenho opaco direto (fast-path GPU sem globalAlpha nem backdropCache duplicado!)
+      if (off < tileW) {
+        ctx.drawImage(photo, -off, 0, tileW, tileH);
+      }
+      if (tileW - off < dw) {
+        ctx.save();
+        ctx.translate(tileW * 2 - off, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(photo, 0, 0, tileW, tileH);
+        ctx.restore();
+      }
+      if (tileW * 2 - off < dw) {
         ctx.drawImage(photo, tileW * 2 - off, 0, tileW, tileH);
       }
-      ctx.restore();
-      ctx.fillStyle = 'rgba(3, 7, 18, 0.24)';
-      ctx.fillRect(0, 0, dw, dh);
+    } else {
+      ctx.drawImage(backdropCache, 0, 0, dw, dh);
+      for (let i = 0; i < nebulae.length; i++) {
+        const n = nebulae[i];
+        ctx.drawImage(n.tint === 0 ? nebulaA : nebulaB, n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+      }
     }
 
-    for (let i = 0; i < nebulae.length; i++) {
-      const n = nebulae[i];
-      ctx.drawImage(n.tint === 0 ? nebulaA : nebulaB, n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
-    }
-
-    if (planet) {
+    if (planet && !hasPhoto) {
       const pk = `${st.wallAccent}_${st.wallColor}_${planet.r}_${planet.hasRing}`;
       if (!planetSprite || planetKey !== pk) {
         planetSprite = bakePlanet(planet.r, planet.hasRing, st);
@@ -317,11 +317,10 @@ window.RTypeSpaceBG = (() => {
       ctx.fill();
     }
 
+    ctx.fillStyle = 'rgba(220, 238, 255, 0.72)';
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
-      const tw = 0.74 + Math.sin(s.twinkle) * 0.26;
-      ctx.fillStyle = `rgba(${s.rgb}, ${(s.alpha * tw).toFixed(2)})`;
-      ctx.fillRect(s.x, s.y, s.size, s.size);
+      ctx.fillRect(s.x | 0, s.y | 0, s.size, s.size);
     }
 
     for (let i = 0; i < shootingStars.length; i++) {
