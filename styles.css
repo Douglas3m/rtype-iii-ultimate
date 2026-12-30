@@ -37,48 +37,59 @@ body {
 }
 
 .arcade-shell {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
+  position: relative;
   width: 100vw;
   height: 100dvh;
+  overflow: hidden;
   background: #03060f;
 }
 
-/* HUD Superior */
+/* HUD Superior Ultra-Minimalista Flutuante (quase nada na tela!) */
 .top-hud {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.55rem 1rem;
-  background: rgba(5, 10, 24, 0.94);
-  border-bottom: 1px solid var(--border);
-  z-index: 10;
+  gap: 0.5rem;
+  padding: max(4px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
+  background: linear-gradient(180deg, rgba(2, 6, 18, 0.55) 0%, rgba(2, 6, 18, 0) 100%);
+  border-bottom: none;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.top-hud button,
+.top-hud .hud-controls {
+  pointer-events: auto;
 }
 
 .hud-cluster {
   display: flex;
   align-items: center;
-  gap: 1.1rem;
-  flex-wrap: wrap;
+  gap: 0.75rem;
+  flex-wrap: nowrap;
 }
 
 .hud-item {
   display: flex;
   flex-direction: column;
-  line-height: 1.1;
+  line-height: 1.05;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 
 .hud-lbl {
-  font-size: 0.6rem;
-  letter-spacing: 0.14em;
-  color: var(--muted);
+  font-size: 0.54rem;
+  letter-spacing: 0.12em;
+  color: rgba(186, 230, 253, 0.72);
   font-weight: 700;
 }
 
 .hud-val {
   font-family: var(--font-mono);
-  font-size: 0.98rem;
+  font-size: 0.84rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -116,23 +127,22 @@ body {
   outline-offset: 2px;
 }
 
-/* Palco 100% Tela Cheia */
+/* Palco 100% Tela Cheia Real (borda a borda, sem barras nem distorção!) */
 .stage-viewport {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  justify-content: stretch;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
   overflow: hidden;
   padding: 0;
-  width: 100%;
-  height: 100%;
+  z-index: 1;
 }
 
 #game-canvas {
-  width: 100%;
-  height: 100%;
+  width: 100vw;
+  height: 100dvh;
   display: block;
-  background: #040914;
+  background: #03060f;
   touch-action: none;
 }
 
@@ -1134,5 +1144,62 @@ input[type="range"].boost-slider:focus-visible {
   }
   .ship-selector {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* HUD Inferior Ultra-Enxuto Flutuante (não rouba tela!) */
+.bottom-hud {
+  position: fixed !important;
+  bottom: max(4px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(4, 9, 22, 0.38) !important;
+  border: 1px solid rgba(56, 189, 248, 0.18) !important;
+  border-radius: 999px;
+  padding: 3px 12px !important;
+  z-index: 12;
+  pointer-events: none;
+  gap: 10px !important;
+  width: auto !important;
+}
+.hud-drawer {
+  position: fixed !important;
+  top: 44px;
+  right: 10px;
+  max-width: 92vw;
+  border-radius: 12px;
+  z-index: 25;
+}
+.touch-btn {
+  opacity: 0.56;
+  width: 54px;
+  height: 54px;
+  font-size: 0.95rem;
+}
+.touch-btn.fire {
+  width: 60px;
+  height: 60px;
+}
+.touch-btn.mini {
+  width: 38px;
+  height: 38px;
+  font-size: 0.76rem;
+}
+.touch-btn:active {
+  opacity: 0.95;
+}
+@media (max-width: 920px), (pointer: coarse) {
+  .bottom-hud .meta-group {
+    display: none !important;
+  }
+  .top-hud .hud-lbl {
+    display: none;
+  }
+  .top-hud .hud-btn {
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+  .life-hp-track {
+    width: 44px;
   }
 }

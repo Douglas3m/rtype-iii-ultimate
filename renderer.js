@@ -4,16 +4,18 @@ window.RTypeRenderer = (() => {
   const H = 540;
 
   function drawBackground(ctx, st, scrollX, stars, time, prefersReducedMotion, envState = null) {
-    // 1. Espaço Profundo Realista Pré-Assado (iGPU Friendly)
-    if (window.RTypeSpaceBG) {
-      window.RTypeSpaceBG.draw(ctx, st);
-    } else {
-      const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, st.bgTop);
-      grad.addColorStop(0.5, st.bgBottom);
-      grad.addColorStop(1, st.bgTop);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
+    // 1. Espaço Profundo Realista Pré-Assado (pulado se já foi desenhado em 100% da tela inteira!)
+    if (!envState?.skipSpaceBG) {
+      if (window.RTypeSpaceBG) {
+        window.RTypeSpaceBG.draw(ctx, st);
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, st.bgTop);
+        grad.addColorStop(0.5, st.bgBottom);
+        grad.addColorStop(1, st.bgTop);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+      }
     }
 
     // 1B. Ciclo Cinematográfico AMBIENTE CLARO (Solar) / AMBIENTE ESCURO (Noturno) + FOGO / GELO + Parallax Vertical!
@@ -697,6 +699,99 @@ window.RTypeRenderer = (() => {
         ctx.fillStyle = coreCol;
         ctx.fillRect(e.x - bw / 2, e.y - baseR - 12, bw * pct, 4.5);
       }
+      ctx.restore();
+      return;
+    }
+
+    // Lula Cósmica Bydo (tentáculos ondulantes + manto bioluminescente)
+    if (e.type === 'dread_squid') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const r = e.r || 24;
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 2.6;
+      for (const ty of [-12, -4, 4, 12]) {
+        ctx.beginPath();
+        ctx.moveTo(6, ty);
+        ctx.quadraticCurveTo(r * 1.1, ty + Math.sin(time * 9 + ty) * 9, r * 1.9, ty);
+        ctx.stroke();
+      }
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#831843';
+      ctx.strokeStyle = '#f9a8d4';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.25, 0); ctx.lineTo(r * 0.4, -r * 0.85); ctx.lineTo(r * 0.7, 0); ctx.lineTo(r * 0.4, r * 0.85);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(-4, -5, 3.2, 0, Math.PI * 2); ctx.arc(-4, 5, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Serafim do Vazio (Era 2+ — asas cristalinas ciano gigantes)
+    if (e.type === 'void_seraph') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const r = e.r || 26;
+      const flap = Math.sin(time * 7) * 6;
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#0c4a6e';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.3, 0);
+      ctx.lineTo(0, -r * 1.45 - flap);
+      ctx.lineTo(r * 0.9, -r * 0.4);
+      ctx.lineTo(r * 0.5, 0);
+      ctx.lineTo(r * 0.9, r * 0.4);
+      ctx.lineTo(0, r * 1.45 + flap);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(-3, 0, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Fera Carmesim (Era 2+ — predador encouraçado com chifres frontais)
+    if (e.type === 'crimson_leviathan') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const r = e.r || 26;
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#7f1d1d';
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.35, -r * 0.45);
+      ctx.lineTo(-r * 0.5, -r * 0.15);
+      ctx.lineTo(-r * 1.35, r * 0.45);
+      ctx.lineTo(r * 0.3, r * 0.95);
+      ctx.lineTo(r * 1.15, 0);
+      ctx.lineTo(r * 0.3, -r * 0.95);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath(); ctx.arc(-2, 0, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Prisma Ômega Multidimensional (Era 3+ — hipercristal giratório)
+    if (e.type === 'omega_prism') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(time * 2.5);
+      const r = e.r || 28;
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#3b0764';
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const rr = k % 2 === 0 ? r * 1.18 : r * 0.65;
+        if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       return;
     }

@@ -6,9 +6,37 @@
   const Ship3D = window.RTypeShip3D;
 
   const canvas = document.getElementById('game-canvas');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
   const W = 960;
   const H = 540;
+
+  // Viewport Responsivo Sem Distorção (100% Tela Cheia em qualquer celular, tablet ou monitor!)
+  let canvasW = W;
+  let canvasH = H;
+  let viewScale = 1;
+  let viewOffX = 0;
+  let viewOffY = 0;
+
+  function resizeViewport() {
+    const vw = Math.max(320, window.innerWidth || W);
+    const vh = Math.max(240, window.innerHeight || H);
+    const isMob = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    // Resolução interna otimizada para 60 FPS constantes em celular e PC sem GPU dedicada!
+    const targetH = isMob ? 540 : Math.min(680, Math.max(540, Math.round(vh * Math.min(1.15, window.devicePixelRatio || 1))));
+    const aspect = vw / vh;
+    canvasH = targetH;
+    canvasW = Math.max(540, Math.round(targetH * aspect));
+    if (canvas.width !== canvasW || canvas.height !== canvasH) {
+      canvas.width = canvasW;
+      canvas.height = canvasH;
+    }
+    viewScale = Math.min(canvasW / W, canvasH / H);
+    viewOffX = (canvasW - W * viewScale) * 0.5;
+    viewOffY = (canvasH - H * viewScale) * 0.5;
+  }
+  resizeViewport();
+  window.addEventListener('resize', resizeViewport);
+  window.addEventListener('orientationchange', () => setTimeout(resizeViewport, 120));
 
   // Elementos do HUD e Menu
   const menuOverlay = document.getElementById('menu-overlay');
@@ -62,6 +90,7 @@
   const tbtnFire = document.getElementById('tbtn-fire');
   const tbtnBeam = document.getElementById('tbtn-beam');
   const tbtnForce = document.getElementById('tbtn-force');
+  const tbtnRecall = document.getElementById('tbtn-recall');
   const tbtnOverdrive = document.getElementById('tbtn-overdrive');
   const tbtnAtomic = document.getElementById('tbtn-atomic');
   const tbtnWeapon = document.getElementById('tbtn-weapon');
@@ -222,7 +251,7 @@
   let atomAngle = 0;
   const MAX_ORBIT_ATOMS = 12;
 
-  // Arsenal 7 Modos (Atalho F4)
+  // Arsenal 10 Modos (Atalho F4)
   const WEAPON_MODES = {
     standard:     { label: '⚔️ Padrão', color: '#38bdf8' },
     tesla:        { label: '⚡ Arco Tesla', color: '#7dd3fc' },
@@ -230,10 +259,14 @@
     swarm:        { label: '🚀 Enxame', color: '#facc15' },
     vortex:       { label: '🌀 Vórtice', color: '#c084fc' },
     spread:       { label: '🌟 Leque 5x', color: '#34d399' },
-    homing_laser: { label: '🎯 Auto-Mira', color: '#fde047' }
+    homing_laser: { label: '🎯 Auto-Mira', color: '#fde047' },
+    plasma_wave:  { label: '🌊 Onda Plasma', color: '#22d3ee' },
+    nova_flak:    { label: '💥 Canhão Flak', color: '#fb923c' },
+    bio_beam:     { label: '🧬 Bio-Laser', color: '#a3e635' }
   };
-  const WEAPON_MODE_ORDER = ['standard', 'tesla', 'railgun', 'swarm', 'vortex', 'spread', 'homing_laser'];
+  const WEAPON_MODE_ORDER = ['standard', 'tesla', 'railgun', 'swarm', 'vortex', 'spread', 'homing_laser', 'plasma_wave', 'nova_flak', 'bio_beam'];
   let activeWeaponMode = 'standard';
+  let bossReachedInStage = false; // Checkpoint do Chefão: se morrer no chefe, recomeça direto nele!
 
   // Obstáculos Sobe/Desce, Flashes de Luz Dinâmicos, Revestimentos da Nave e Mira Precisa
   let obstacles = [];
@@ -344,11 +377,11 @@
     overheatTimer: 0
   };
 
-  // Force Pod (Round / Shadow / Cyclone) com Evolução Própria NV 1–8 e Órbita Atiradora!
+  // Force Pods Autônomos (Frente + Trás + Extra): C/Shift lança à frente para caçar por toda a tela; P chama de volta!
   const force = {
     active: true,
     type: 'round',
-    attached: 'front', // 'front' | 'back' | 'free' (quando solto, ORBITA a nave e atira tanto quanto ela!)
+    attached: 'front', // 'front' (acoplados Frente + Trás) | 'free' (Caçadores Autônomos por toda a tela!)
     x: 170,
     y: H / 2,
     vx: 0,
@@ -359,28 +392,29 @@
     level: 1,
     podLevel: 1,
     podXp: 0,
-    podCount: 1, // Começa com 1 Force Pod e ganha mais 2 (até 3!) no decorrer das fases!
+    podCount: 2, // 2 Armas Force (Frente + Trás) desde o início, evoluindo até 3!
     fireCooldown: 0
   };
+  // Posições independentes dos Pods quando em modo Caçador Autônomo (voam por toda a tela!)
+  const hunterPods = [
+    { x: 170, y: H / 2 },
+    { x: 90,  y: H / 2 },
+    { x: 130, y: H / 2 - 44 }
+  ];
 
   function getAllForcePods() {
-    const count = Math.max(1, Math.min(3, force.podCount || 1));
-    const pods = [{ x: force.x, y: force.y, type: force.type, spin: force.spin, podIndex: 0, podLevel: force.podLevel || 1 }];
-    if (count <= 1) return pods;
-    const orbitRx = 66 + (force.podLevel || 1) * 3;
-    const orbitRy = 52 + (force.podLevel || 1) * 2.5;
-    for (let p = 1; p < count; p++) {
-      let px, py;
-      if (force.attached === 'free') {
-        const ang = (force.orbitAngle || 0) + (p * Math.PI * 2) / count;
-        px = Math.max(24, Math.min(W - 24, player.x + Math.cos(ang) * orbitRx));
-        py = Math.max(ceilingY() + 14, Math.min(floorY() - 14, player.y + Math.sin(ang) * orbitRy));
-      } else {
-        const side = p === 1 ? -1 : 1;
-        px = Math.max(24, Math.min(W - 24, force.x - 10));
-        py = Math.max(ceilingY() + 14, Math.min(floorY() - 14, force.y + side * 32));
-      }
-      pods.push({ x: px, y: py, type: force.type, spin: force.spin + p * 1.4, podIndex: p, podLevel: force.podLevel || 1 });
+    const count = Math.max(2, Math.min(3, force.podCount || 2));
+    const pods = [];
+    for (let p = 0; p < count; p++) {
+      const hp = hunterPods[p] || { x: force.x, y: force.y };
+      pods.push({
+        x: p === 0 ? force.x : hp.x,
+        y: p === 0 ? force.y : hp.y,
+        type: force.type,
+        spin: force.spin + p * 1.4,
+        podIndex: p,
+        podLevel: force.podLevel || 1
+      });
     }
     return pods;
   }
@@ -405,15 +439,16 @@
     return Math.max(1.0, rawPower);
   }
 
-  // Escala a resistência dos inimigos em curva sub-linear equilibrada ao poder das suas armas:
-  // Upgrades deixam você mais forte e o jogo continua sempre vencível (manual ou Modo Bot)!
+  // Escala a resistência dos inimigos + Evolução por Era a cada 10 fases!
   function scaleEnemyHp(baseHp, tier = 'medium') {
     const pwr = getPlayerPowerIndex();
     const expMap = { small: 0.45, medium: 0.60, heavy: 0.68, subboss: 0.72, boss: 0.76 };
     const exp = expMap[tier] || 0.60;
-    const stageMult = 1 + stageIndex * 0.06;
-    const enemyBoost = tier === 'boss' ? 1.0 : 1.25; // +25% mais resistência em todos os adversários das fases!
-    return Math.max(6, Math.round(baseHp * enemyBoost * Math.pow(pwr, exp) * stageMult));
+    const tier10 = Math.floor(stageIndex / 10); // Nova Era de criaturas/chefes mais fortes a cada 10 fases!
+    const eraMult = 1 + tier10 * (tier === 'boss' ? 0.42 : 0.35);
+    const stageMult = 1 + (stageIndex % 10) * 0.06;
+    const enemyBoost = tier === 'boss' ? 1.0 : 1.42; // Inimigos à frente mais resistentes contra Pods Caçadores!
+    return Math.max(6, Math.round(baseHp * enemyBoost * Math.pow(pwr, exp) * stageMult * eraMult));
   }
 
   function addLightFlash(x, y, radius, color) {
@@ -985,15 +1020,17 @@
     force.level = 1;
     force.podLevel = 1;
     force.podXp = 0;
-    force.podCount = sc.startPods || 1;
+    force.podCount = Math.max(2, sc.startPods || 2);
+    bossReachedInStage = false;
 
     menuOverlay.hidden = true;
     state = 'playing';
     syncTouchUI();
-    loadStage(stageIndex);
+    loadStage(stageIndex, false);
   }
 
-  function loadStage(idx) {
+  function loadStage(idx, startAtBoss = false) {
+    if (idx !== stageIndex) bossReachedInStage = false;
     // Retorno de pontos em Átomos + Escudo ao avançar de fase!
     if (idx > 0 && score > stageStartScore) {
       const earned = score - stageStartScore;
@@ -1055,14 +1092,27 @@
     force.y = player.y;
     force.vx = 0;
     force.vy = 0;
+    hunterPods[0].x = player.x + 36; hunterPods[0].y = player.y;
+    hunterPods[1].x = player.x - 36; hunterPods[1].y = player.y;
+    hunterPods[2].x = player.x;      hunterPods[2].y = player.y - 44;
 
     bossBarWrap.hidden = true;
-    showBanner(`R-90 RAGNAROK 3D • ${FORCE_TYPES[force.type].name} NV${force.podLevel}`, st.name, false);
+    const eraNum = Math.floor(idx / 10) + 1;
+    const eraLabel = eraNum > 1 ? ` • ERA ${eraNum} (CRIATURAS EVOLUÍDAS)` : '';
+    if (startAtBoss) {
+      subbossSpawned = true;
+      invaderSpawned = true;
+      stageTimer = st.duration;
+      spawnStageBoss();
+      showBanner('🔥 CHECKPOINT DO CHEFÃO!', `${st.boss.name} • REVANCHE DIRETA!`, true);
+    } else {
+      showBanner(`${(SHIP_CLASSES[selectedShip] || SHIP_CLASSES.r90).name} • ${FORCE_TYPES[force.type].name}${eraLabel}`, st.name, false);
+      AudioFX.startBGM('stage');
+    }
     const syn = getActiveSynergy();
     if (syn) {
       spawnPopup(W * 0.5, 86, `✨ SINERGIA ATIVA: ${syn.name}`, '#fde047');
     }
-    AudioFX.startBGM('stage');
     saveGameState(true);
     updateHUD();
   }
@@ -1224,13 +1274,24 @@
     addForcePodXP(4);
     if (force.attached !== 'free') {
       force.attached = 'free';
-      force.orbitAngle = Math.atan2(force.y - player.y, force.x - player.x);
-      spawnPopup(force.x, force.y - 20, '🟠 FORCE EM ÓRBITA DE COMBATE!', FORCE_TYPES[force.type].color);
+      force.orbitAngle = 0;
+      hunterPods[0].x = player.x + 56; hunterPods[0].y = player.y - 26;
+      hunterPods[1].x = player.x + 56; hunterPods[1].y = player.y + 26;
+      spawnPopup(player.x, player.y - 28, '🚀 ARMAS LANÇADAS À FRENTE! [R] VOLTAR', FORCE_TYPES[force.type].color);
     } else {
-      force.attached = 'front';
-      spawnPopup(player.x, player.y - 26, '🟠 FORCE ACOPLADO!', FORCE_TYPES[force.type].color);
+      recallForcePods();
     }
     updateHUD();
+  }
+
+  function recallForcePods() {
+    if (state !== 'playing') return;
+    if (force.attached !== 'front') {
+      force.attached = 'front';
+      AudioFX.playForceToggle();
+      spawnPopup(player.x, player.y - 28, '↩️ ARMAS ACOPLADAS (FRENTE + TRÁS)!', '#38bdf8');
+      updateHUD();
+    }
   }
 
   function firePrimaryShot() {
@@ -1357,6 +1418,31 @@
         bullets.push({
           x: player.x + 22, y: player.y + off, vx: Math.cos(ang) * 740, vy: Math.sin(ang) * 740,
           w: 16, h: 4, damage: Math.round(baseDmg * 0.9), pierce: false, homing: true, color: '#fde047', core: '#ffffff'
+        });
+      }
+    } else if (activeWeaponMode === 'plasma_wave') {
+      // Onda Plasma Crescente Perfurante (varre verticalmente!)
+      bullets.push({
+        x: player.x + 26, y: player.y, vx: 680, vy: 0,
+        w: 22, h: 38 + sForm * 4, damage: Math.round(baseDmg * 1.45), pierce: true,
+        color: '#22d3ee', core: '#ffffff'
+      });
+    } else if (activeWeaponMode === 'nova_flak') {
+      // Canhão Flak Explosivo (projéteis pesados em leque fechado!)
+      for (const ang of [-0.14, 0, 0.14]) {
+        bullets.push({
+          x: player.x + 24, y: player.y, vx: Math.cos(ang) * 790, vy: Math.sin(ang) * 790,
+          w: 20, h: 7, damage: Math.round(baseDmg * 1.25), pierce: false,
+          color: '#fb923c', core: '#fef08a'
+        });
+      }
+    } else if (activeWeaponMode === 'bio_beam') {
+      // Bio-Laser Duplo em Hélice DNA (alto DPS orgânico!)
+      for (const dir of [-1, 1]) {
+        bullets.push({
+          x: player.x + 22, y: player.y + dir * 10, vx: 720, vy: Math.sin(animTime * 20) * 140 * dir,
+          w: 22, h: 5, damage: Math.round(baseDmg * 1.18), pierce: true,
+          color: '#a3e635', core: '#ffffff'
         });
       }
     }
@@ -1789,14 +1875,24 @@
         radius: 22, r: 22, color: '#34d399', score: 430, fireCd: 1.2
       });
     } else if (r < 0.998) {
-      // 15. OLHO ABISSAL BYDO (olho vivo flutuante que acompanha sua nave e dispara bio-feixe!)
-      const hp = scaleEnemyHp(82, 'heavy');
+      // 15. CRIATURAS EVOLUÍDAS POR ERA (a cada 10 fases surgem novas feras mais fortes!)
+      const tier10 = Math.floor(stageIndex / 10);
       const by = minY + Math.random() * (maxY - minY);
-      enemies.push({
-        type: 'abyss_eye', x: W + 44, y: by, baseY: by,
-        vx: -88 * advMult, phase: Math.random() * 6, hp, maxHp: hp,
-        radius: 24, r: 24, color: '#c084fc', score: 480, fireCd: 1.25
-      });
+      if (tier10 >= 2 && Math.random() < 0.5) {
+        // Era 3+ (Fase 21+): PRISMA ÔMEGA MULTIDIMENSIONAL
+        const hp = scaleEnemyHp(135, 'heavy');
+        enemies.push({ type: 'omega_prism', x: W + 48, y: by, baseY: by, vx: -85 * advMult, phase: Math.random() * 6, hp, maxHp: hp, radius: 28, r: 28, color: '#e879f9', score: 880, fireCd: 1.05 });
+      } else if (tier10 >= 1 && Math.random() < 0.55) {
+        // Era 2+ (Fase 11+): SERAFIM DO VAZIO ou FERA CARMESIM
+        const isSeraph = Math.random() < 0.5;
+        const hp = scaleEnemyHp(isSeraph ? 115 : 128, 'heavy');
+        enemies.push({ type: isSeraph ? 'void_seraph' : 'crimson_leviathan', x: W + 48, y: by, baseY: by, vx: (isSeraph ? -125 : -165) * advMult, phase: Math.random() * 6, hp, maxHp: hp, radius: 26, r: 26, color: isSeraph ? '#38bdf8' : '#f43f5e', score: 720, fireCd: 1.1 });
+      } else {
+        // LULA CÓSMICA BYDO ou OLHO ABISSAL
+        const isSquid = Math.random() < 0.5;
+        const hp = scaleEnemyHp(82, 'heavy');
+        enemies.push({ type: isSquid ? 'dread_squid' : 'abyss_eye', x: W + 44, y: by, baseY: by, vx: -92 * advMult, phase: Math.random() * 6, hp, maxHp: hp, radius: 24, r: 24, color: isSquid ? '#f472b6' : '#c084fc', score: 490, fireCd: 1.2 });
+      }
     } else if (currentStage().hasCeiling) {
       // 9. Torre fixa
       const onTop = Math.random() < 0.5;
@@ -1836,6 +1932,7 @@
   const BOSS_SHAPES = ['dreadnought', 'hydra', 'citadel', 'leviathan', 'starforge', 'emperor'];
 
   function spawnStageBoss() {
+    bossReachedInStage = true; // Checkpoint do Chefão ativado!
     const st = currentStage();
     const advMult = gameMode === 'advanced' ? 1.3 : 1.0;
     // +25% mais resistência adicional nos chefões (1.495 * 1.25 = 1.87) + formas 3D distintas por fase!
@@ -2627,72 +2724,89 @@
       currentAimAngle = 0;
     }
 
-    // Movimento do Force Pod: quando SOLTO, orbita em 360° ao redor da nave e ATIRA TANTO QUANTO A MESMA!
+    // Movimento dos Force Pods: Acoplados (FRENTE + TRÁS) ou CAÇADORES AUTÔNOMOS por toda a tela!
     force.spin += (force.type === 'cyclone' && force.attached === 'free' ? 16 : 4.5) * dt;
-    if (force.attached === 'front') {
-      force.x += (player.x + 36 - force.x) * Math.min(1, dt * 18);
-      force.y += (player.y - force.y) * Math.min(1, dt * 18);
-      cachedForcePods = getAllForcePods();
-    } else if (force.attached === 'back') {
-      force.x += (player.x - 36 - force.x) * Math.min(1, dt * 18);
-      force.y += (player.y - force.y) * Math.min(1, dt * 18);
+    const podCountNow = Math.max(2, Math.min(3, force.podCount || 2));
+    if (force.attached !== 'free') {
+      // Acoplados: Pod 0 na FRENTE (+36), Pod 1 ATRÁS (-36), Pod 2 acima (-38)
+      force.x += (player.x + 36 - force.x) * Math.min(1, dt * 16);
+      force.y += (player.y - force.y) * Math.min(1, dt * 16);
+      hunterPods[0].x = force.x; hunterPods[0].y = force.y;
+      hunterPods[1].x += (player.x - 36 - hunterPods[1].x) * Math.min(1, dt * 16);
+      hunterPods[1].y += (player.y - hunterPods[1].y) * Math.min(1, dt * 16);
+      hunterPods[2].x += (player.x - hunterPods[2].x) * Math.min(1, dt * 16);
+      hunterPods[2].y += (player.y - 42 - hunterPods[2].y) * Math.min(1, dt * 16);
       cachedForcePods = getAllForcePods();
     } else {
-      // ÓRBITA ATIVA AO REDOR DA NAVE!
-      force.orbitAngle = (force.orbitAngle || 0) + (2.9 + (force.podLevel || 1) * 0.15) * dt;
-      const orbitRx = 66 + (force.podLevel || 1) * 3;
-      const orbitRy = 52 + (force.podLevel || 1) * 2.5;
-      const desiredFx = Math.max(24, Math.min(W - 24, player.x + Math.cos(force.orbitAngle) * orbitRx));
-      const desiredFy = Math.max(ceilingY() + 14, Math.min(floorY() - 14, player.y + Math.sin(force.orbitAngle) * orbitRy));
-      force.x += (desiredFx - force.x) * Math.min(1, dt * 14);
-      force.y += (desiredFy - force.y) * Math.min(1, dt * 14);
-
-      // Sinergia Fortaleza Aegis (Titan + Round): regenera Escudo periodicamente!
-      const actSyn = getActiveSynergy();
-      if (actSyn?.id === 'aegis_fortress' && outerShield > 0) {
-        synergyRegenTimer += dt;
-        if (synergyRegenTimer >= 4.0) {
-          synergyRegenTimer = 0;
-          shieldIntegrity = Math.min(100, shieldIntegrity + 8);
+      // MODO CAÇADOR AUTÔNOMO: voam à frente e por TODOS OS CANTOS DA TELA antecipando inimigos!
+      force.orbitAngle = (force.orbitAngle || 0) + 2.4 * dt;
+      for (let p = 0; p < podCountNow; p++) {
+        const hp = hunterPods[p];
+        // Cada Pod escolhe um alvo independente na frente da tela (ou patrulha setores diferentes!)
+        let tx = Math.min(W - 95, player.x + 220 + p * 110 + Math.cos(force.orbitAngle + p * 2.1) * 90);
+        let ty = H * (p === 0 ? 0.3 : p === 1 ? 0.7 : 0.5) + Math.sin(force.orbitAngle * 1.3 + p * 2.1) * 110;
+        if (boss) {
+          tx = Math.max(player.x + 80, boss.x - 115 + Math.cos(force.orbitAngle + p * 2.1) * 50);
+          ty = boss.y + (p === 0 ? -72 : p === 1 ? 72 : 0);
+        } else if (enemies.length > 0) {
+          const tgt = enemies[p % enemies.length];
+          tx = Math.max(120, Math.min(W - 60, tgt.x - 95));
+          ty = tgt.y;
         }
+        ty = Math.max(ceilingY() + 20, Math.min(floorY() - 20, ty));
+        hp.x += (tx - hp.x) * Math.min(1, dt * 5.2);
+        hp.y += (ty - hp.y) * Math.min(1, dt * 5.8);
       }
-
-      // Todos os Force Pods Orbitais (1 a 3!) atiram com mira precisa + poderes de Sinergia!
+      force.x = hunterPods[0].x;
+      force.y = hunterPods[0].y;
       cachedForcePods = getAllForcePods();
-      if (force.fireCooldown <= 0 && (enemies.length > 0 || boss || keys.fire) && bullets.length < 110) {
-        force.fireCooldown = Math.max(0.12, 0.19 / (perks.fireRateMult || 1));
-        const fDmg = Math.round(10 * perks.dmgMult * (1 + (force.podLevel - 1) * 0.12));
-        for (const pod of cachedForcePods) {
-          const ang = currentAimTarget ? Math.atan2(currentAimTarget.y - pod.y, currentAimTarget.x - pod.x) : 0;
-          const isPierceSyn = actSyn?.id === 'quantum_vortex' || actSyn?.id === 'aegis_fortress';
-          bullets.push({
-            x: pod.x + Math.cos(ang) * 14,
-            y: pod.y + Math.sin(ang) * 14,
-            vx: Math.cos(ang) * 740,
-            vy: Math.sin(ang) * 740,
-            w: actSyn?.id === 'aegis_fortress' ? 28 : 18,
-            h: actSyn?.id === 'aegis_fortress' ? 7 : 4.5,
-            damage: actSyn?.id === 'solar_cyclone' ? Math.round(fDmg * 1.3) : fDmg,
-            pierce: activeWeaponMode === 'railgun' || isPierceSyn,
-            homing: activeWeaponMode === 'swarm' || activeWeaponMode === 'homing_laser' || actSyn?.id === 'phantom_swarm',
-            color: actSyn?.id === 'quantum_vortex' ? '#c084fc' : FORCE_TYPES[force.type].color,
-            core: '#ffffff'
-          });
-          // Sinergia Tempestade Solar Cyclone (RX-300 + Cyclone): Pods encadeiam raios Tesla!
-          if (actSyn?.id === 'solar_cyclone' && currentAimTarget && teslaBeams.length < 14 && Math.hypot(currentAimTarget.x - pod.x, currentAimTarget.y - pod.y) < 310) {
-            teslaBeams.push({ x1: pod.x, y1: pod.y, x2: currentAimTarget.x, y2: currentAimTarget.y, life: 0.11, color: '#fde047' });
-            currentAimTarget.hp -= Math.round(fDmg * 0.65);
-          }
-          // Sinergia Chuva de Mísseis Fantasma (Valkyrie + Shadow): cada Pod solta míssil teleguiado extra!
-          if (actSyn?.id === 'phantom_swarm' && bullets.length < 108) {
-            bullets.push({
-              x: pod.x, y: pod.y, vx: 300, vy: (pod.podIndex % 2 === 0 ? -1 : 1) * 90,
-              w: 12, h: 4, damage: Math.round(fDmg * 0.9), pierce: false, homing: true, color: '#38bdf8', core: '#ffffff'
-            });
-          }
-        }
-        addForcePodXP(1);
+    }
+
+    // Sinergia Fortaleza Aegis (Titan + Round): regenera Escudo periodicamente!
+    const actSyn = getActiveSynergy();
+    if (actSyn?.id === 'aegis_fortress' && outerShield > 0) {
+      synergyRegenTimer += dt;
+      if (synergyRegenTimer >= 4.0) {
+        synergyRegenTimer = 0;
+        shieldIntegrity = Math.min(100, shieldIntegrity + 8);
       }
+    }
+
+    // TODOS os Force Pods (acoplados Frente/Trás ou Caçando Autônomos na tela!) disparam com mira precisa!
+    if (force.fireCooldown <= 0 && (enemies.length > 0 || boss || keys.fire) && bullets.length < 110) {
+      force.fireCooldown = Math.max(0.12, 0.19 / (perks.fireRateMult || 1));
+      const fDmg = Math.round(11 * perks.dmgMult * (1 + (force.podLevel - 1) * 0.12));
+      for (const pod of cachedForcePods) {
+        // Quando acoplado atrás (podIndex === 1 && attached !== 'free'), cobre também a retaguarda/flanco!
+        const ang = (force.attached !== 'free' && pod.podIndex === 1 && !currentAimTarget)
+          ? Math.PI
+          : (currentAimTarget ? Math.atan2(currentAimTarget.y - pod.y, currentAimTarget.x - pod.x) : 0);
+        const isPierceSyn = actSyn?.id === 'quantum_vortex' || actSyn?.id === 'aegis_fortress';
+        bullets.push({
+          x: pod.x + Math.cos(ang) * 14,
+          y: pod.y + Math.sin(ang) * 14,
+          vx: Math.cos(ang) * 740,
+          vy: Math.sin(ang) * 740,
+          w: actSyn?.id === 'aegis_fortress' ? 28 : 18,
+          h: actSyn?.id === 'aegis_fortress' ? 7 : 4.5,
+          damage: actSyn?.id === 'solar_cyclone' ? Math.round(fDmg * 1.3) : fDmg,
+          pierce: activeWeaponMode === 'railgun' || isPierceSyn,
+          homing: activeWeaponMode === 'swarm' || activeWeaponMode === 'homing_laser' || actSyn?.id === 'phantom_swarm',
+          color: actSyn?.id === 'quantum_vortex' ? '#c084fc' : FORCE_TYPES[force.type].color,
+          core: '#ffffff'
+        });
+        if (actSyn?.id === 'solar_cyclone' && currentAimTarget && teslaBeams.length < 14 && Math.hypot(currentAimTarget.x - pod.x, currentAimTarget.y - pod.y) < 310) {
+          teslaBeams.push({ x1: pod.x, y1: pod.y, x2: currentAimTarget.x, y2: currentAimTarget.y, life: 0.11, color: '#fde047' });
+          currentAimTarget.hp -= Math.round(fDmg * 0.65);
+        }
+        if (actSyn?.id === 'phantom_swarm' && bullets.length < 108) {
+          bullets.push({
+            x: pod.x, y: pod.y, vx: 300, vy: (pod.podIndex % 2 === 0 ? -1 : 1) * 90,
+            w: 12, h: 4, damage: Math.round(fDmg * 0.9), pierce: false, homing: true, color: '#38bdf8', core: '#ffffff'
+          });
+        }
+      }
+      addForcePodXP(1);
     }
 
     // Modo Fase Bônus de Hiperespaço (13s de velocidade warp + chuva de cápsulas/recursos!)
@@ -2992,7 +3106,7 @@
       const rage = e.maxHp ? Math.max(0, Math.min(1, 1 - e.hp / e.maxHp)) : 0;
       const rageSpdMult = 1 + rage * 0.45;
 
-      if (e.type === 'scout' || e.type === 'micro_drone' || e.type === 'stealth_manta' || e.type === 'plasma_jelly' || e.type === 'bio_leech' || e.type === 'spore_hive' || e.type === 'xeno_mantis' || e.type === 'abyss_eye') {
+      if (e.type === 'scout' || e.type === 'micro_drone' || e.type === 'stealth_manta' || e.type === 'plasma_jelly' || e.type === 'bio_leech' || e.type === 'spore_hive' || e.type === 'xeno_mantis' || e.type === 'abyss_eye' || e.type === 'dread_squid' || e.type === 'void_seraph' || e.type === 'crimson_leviathan' || e.type === 'omega_prism') {
         e.phase += dt * (e.type === 'micro_drone' ? 5.6 : e.type === 'bio_leech' ? 4.8 : e.type === 'stealth_manta' || e.type === 'xeno_mantis' ? 3.5 : 2.6);
         e.x += e.vx * rageSpdMult * dt;
         const amp = e.type === 'micro_drone' ? 32 : e.type === 'stealth_manta' || e.type === 'xeno_mantis' ? 62 : e.type === 'bio_leech' ? 52 : 44;
@@ -3097,13 +3211,14 @@
             enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * bSpd * 0.9, vy: Math.sin(ang) * bSpd * 0.9, r: 5, color: '#fde047' });
           }
           e.fireCd = Math.max(0.75, 1.35 - stageIndex * 0.08);
-        } else if (e.type === 'spore_hive') {
-          for (let k = 0; k < 5; k++) {
-            const ang = (k / 5) * Math.PI * 2 + animTime * 1.4;
-            enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * bSpd * 0.65, vy: Math.sin(ang) * bSpd * 0.65, r: 5.5, color: '#a3e635' });
+        } else if (e.type === 'spore_hive' || e.type === 'omega_prism') {
+          const cnt = e.type === 'omega_prism' ? 8 : 5;
+          for (let k = 0; k < cnt; k++) {
+            const ang = (k / cnt) * Math.PI * 2 + animTime * 1.6;
+            enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * bSpd * 0.72, vy: Math.sin(ang) * bSpd * 0.72, r: 5.5, color: e.type === 'omega_prism' ? '#e879f9' : '#a3e635' });
           }
-          e.fireCd = 1.55;
-        } else if (e.type === 'heavy' || e.type === 'shielded' || e.type === 'stealth_manta' || e.type === 'xeno_mantis' || e.type === 'abyss_eye') {
+          e.fireCd = e.type === 'omega_prism' ? 1.2 : 1.55;
+        } else if (e.type === 'heavy' || e.type === 'shielded' || e.type === 'stealth_manta' || e.type === 'xeno_mantis' || e.type === 'abyss_eye' || e.type === 'dread_squid' || e.type === 'void_seraph' || e.type === 'crimson_leviathan') {
           const baseAng = Math.atan2(player.y - e.y, player.x - e.x);
           for (const sp of [-0.16, 0.16]) {
             enemyBullets.push({ x: e.x - 10, y: e.y, vx: Math.cos(baseAng + sp) * bSpd, vy: Math.sin(baseAng + sp) * bSpd, r: 5.5, color: elemCol });
@@ -3473,7 +3588,19 @@
   }
 
   function draw() {
+    // 1. Fundo Espacial Real NASA em 100% da tela (borda a borda, sem barras pretas nem distorção!)
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (SpaceBG) {
+      SpaceBG.draw(ctx, currentStage(), canvasW, canvasH);
+    } else {
+      ctx.fillStyle = '#03060f';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+    }
+
+    // 2. Arena 960x540 em escala 1:1 uniforme (nunca amassa a imagem em celular 20:9 ou tablet!)
     ctx.save();
+    ctx.translate(viewOffX, viewOffY);
+    ctx.scale(viewScale, viewScale);
     if (shakeTime > 0 && !prefersReducedMotion) {
       ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
     }
@@ -3483,7 +3610,8 @@
       dayFactor,
       scrollY,
       verticalMode,
-      element: currentElement
+      element: currentElement,
+      skipSpaceBG: Boolean(SpaceBG)
     });
     Renderer.drawObstacles?.(ctx, obstacles, currentStage(), animTime);
 
@@ -3918,11 +4046,11 @@
     touchDrag.lastY = e.clientY;
 
     const cRect = canvas.getBoundingClientRect();
-    const scaleX = W / Math.max(1, cRect.width);
-    const scaleY = H / Math.max(1, cRect.height);
-    const nextY = player.y + dyPx * scaleY * 1.18;
+    const uniformCssScale = Math.min(cRect.width / W, cRect.height / H) || 1;
+    const invScale = 1.15 / uniformCssScale;
+    const nextY = player.y + dyPx * invScale;
     player.vy = (nextY - player.y) * 30;
-    player.x = Math.max(30, Math.min(W - 40, player.x + dxPx * scaleX * 1.18));
+    player.x = Math.max(30, Math.min(W - 40, player.x + dxPx * invScale));
     player.y = Math.max(ceilingY() + 16, Math.min(floorY() - 16, nextY));
 
     if (touchStickKnob) {
@@ -3956,6 +4084,7 @@
   tbtnBeam?.addEventListener('pointerup', (e) => { e.preventDefault(); keys.charge = false; releaseChargedBeam(); });
   tbtnBeam?.addEventListener('pointercancel', () => { keys.charge = false; releaseChargedBeam(); });
   tbtnForce?.addEventListener('pointerdown', (e) => { e.preventDefault(); toggleForcePod(); });
+  tbtnRecall?.addEventListener('pointerdown', (e) => { e.preventDefault(); recallForcePods(); });
   tbtnOverdrive?.addEventListener('pointerdown', (e) => { e.preventDefault(); activateOverdrive(); });
   tbtnAtomic?.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerManualAtomicBomb(); });
   tbtnWeapon?.addEventListener('pointerdown', (e) => { e.preventDefault(); cycleWeaponMode(); });
@@ -4122,7 +4251,9 @@
       maxLifeHp = scCont.maxLifeHp || 6;
       lifeHp = maxLifeHp;
       state = 'playing';
-      loadStage(stageIndex);
+      syncTouchUI();
+      // Se já tinha chegado no Chefão, recomeça DIRETO do Chefão!
+      loadStage(stageIndex, bossReachedInStage);
     } else if (action === 'restart') {
       startCampaign(0);
     } else {
@@ -4159,6 +4290,7 @@
     if (e.key === 'F3') { e.preventDefault(); toggleWingman(); return; }
     if (e.key === 'e' || e.key === 'E') { e.preventDefault(); activateOverdrive(); return; }
     if (e.key === 'q' || e.key === 'Q') { e.preventDefault(); triggerManualAtomicBomb(); return; }
+    if (e.key === 'r' || e.key === 'R') { e.preventDefault(); recallForcePods(); return; }
     if (e.key === 'F4') { e.preventDefault(); cycleWeaponMode(); return; }
 
     if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); keys.up = true; }

@@ -243,7 +243,9 @@ window.RTypeSpaceBG = (() => {
     }
   }
 
-  function draw(ctx, st) {
+  function draw(ctx, st, targetW = width, targetH = height) {
+    const dw = targetW || width;
+    const dh = targetH || height;
     const key = `${st.wallAccent}_${st.bgTop}_${width}x${height}`;
     if (!backdropCache || backdropKey !== key) {
       backdropCache = bakeBackdrop(width, height, st);
@@ -252,29 +254,29 @@ window.RTypeSpaceBG = (() => {
       backdropKey = key;
     }
 
-    ctx.drawImage(backdropCache, 0, 0, width, height);
+    ctx.drawImage(backdropCache, 0, 0, dw, dh);
 
-    // Fotografia Espacial Real da NASA (Hubble / James Webb) com parallax horizontal espelhado sem emenda!
+    // Fotografia Espacial Real da NASA (Hubble / James Webb) com proporção 'cover' sem amassar!
     const bgIdx = (typeof st.bgIdx === 'number' ? st.bgIdx : Math.max(0, (st.num || 1) - 1)) % nasaImgs.length;
     const photo = nasaImgs[bgIdx];
     if (photo && photo.complete && photo.naturalWidth > 0) {
-      const off = bgScrollX % (width * 2);
+      const tileH = dh;
+      const tileW = Math.max(dw, Math.round(tileH * (photo.naturalWidth / photo.naturalHeight)));
+      const off = bgScrollX % (tileW * 2);
       ctx.save();
       ctx.globalAlpha = 0.62;
-      // Tile 1 (normal) + Tile 2 (espelhado) + Tile 3 (normal) para rolagem infinita sem corte
-      ctx.drawImage(photo, -off, 0, width, height);
+      ctx.drawImage(photo, -off, 0, tileW, tileH);
       ctx.save();
-      ctx.translate(width * 2 - off, 0);
+      ctx.translate(tileW * 2 - off, 0);
       ctx.scale(-1, 1);
-      ctx.drawImage(photo, 0, 0, width, height);
+      ctx.drawImage(photo, 0, 0, tileW, tileH);
       ctx.restore();
-      if (off > width) {
-        ctx.drawImage(photo, width * 2 - off, 0, width, height);
+      if (off > tileW) {
+        ctx.drawImage(photo, tileW * 2 - off, 0, tileW, tileH);
       }
       ctx.restore();
-      // Véu sutil de contraste para destacar naves e projéteis
-      ctx.fillStyle = 'rgba(3, 7, 18, 0.26)';
-      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = 'rgba(3, 7, 18, 0.24)';
+      ctx.fillRect(0, 0, dw, dh);
     }
 
     for (let i = 0; i < nebulae.length; i++) {

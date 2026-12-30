@@ -59,9 +59,13 @@ jobs:
           npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap add android
           npx cap sync android
-          # Force landscape fullscreen in AndroidManifest.xml
+          # Force landscape immersive fullscreen in AndroidManifest.xml & styles.xml
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/' "$MANIFEST"
+          STYLES="android/app/src/main/res/values/styles.xml"
+          if [ -f "$STYLES" ]; then
+            sed -i 's/<\/style>/<item name="android:windowFullscreen">true<\/item><item name="android:windowLayoutInDisplayCutoutMode">shortEdges<\/item><\/style>/' "$STYLES"
+          fi
           # Copy official game icon to mipmap density folders (skip anydpi-v26 which uses XML)
           for d in android/app/src/main/res/mipmap-*dpi; do
             if [ -d "$d" ] && [[ "$d" != *"anydpi"* ]]; then
