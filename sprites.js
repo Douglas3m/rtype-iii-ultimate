@@ -1,13 +1,25 @@
 // Carregador Assíncrono de Sprites HD Transparentes para R-TYPE III Ultimate (60 FPS PC & Android)
 window.RTypeSprites = (() => {
   const MANIFEST = {
-    // 6 Naves Jogáveis + Nave Aliada Espelho
+    // 6 Naves Jogáveis (Forma 1, Forma 2 e Forma 3 Hyper Mode!) + Nave Aliada Espelho
     ship_r90: 'assets/sprites/ship_r90.png',
     ship_shadow: 'assets/sprites/ship_shadow.png',
     ship_titan: 'assets/sprites/ship_titan.png',
     ship_valkyrie: 'assets/sprites/ship_valkyrie.png',
     ship_hyperion: 'assets/sprites/ship_hyperion.png',
     ship_phantom: 'assets/sprites/ship_phantom.png',
+    ship_r90_f2: 'assets/sprites/ship_r90_f2.png',
+    ship_shadow_f2: 'assets/sprites/ship_shadow_f2.png',
+    ship_titan_f2: 'assets/sprites/ship_titan_f2.png',
+    ship_valkyrie_f2: 'assets/sprites/ship_valkyrie_f2.png',
+    ship_hyperion_f2: 'assets/sprites/ship_hyperion_f2.png',
+    ship_phantom_f2: 'assets/sprites/ship_phantom_f2.png',
+    ship_r90_f3: 'assets/sprites/ship_r90_f3.png',
+    ship_shadow_f3: 'assets/sprites/ship_shadow_f3.png',
+    ship_titan_f3: 'assets/sprites/ship_titan_f3.png',
+    ship_valkyrie_f3: 'assets/sprites/ship_valkyrie_f3.png',
+    ship_hyperion_f3: 'assets/sprites/ship_hyperion_f3.png',
+    ship_phantom_f3: 'assets/sprites/ship_phantom_f3.png',
     wingman: 'assets/sprites/wingman.png',
 
     // 3 Force Pods + 2 Drones Ecológicos
@@ -35,10 +47,19 @@ window.RTypeSprites = (() => {
     enemy_ship_5: 'assets/sprites/enemy_ship_5.png',
     enemy_ship_6: 'assets/sprites/enemy_ship_6.png',
 
-    // Criaturas Orgânicas Bydo
+    // Criaturas Orgânicas Bydo (3 clássicas + 9 monstros orgânicos HD!)
     creature_wasp: 'assets/sprites/creature_wasp.png',
     creature_spider: 'assets/sprites/creature_spider.png',
     creature_eye: 'assets/sprites/creature_eye.png',
+    cr_jellyfish: 'assets/sprites/cr_jellyfish.png',
+    cr_squid: 'assets/sprites/cr_squid.png',
+    cr_scorpion: 'assets/sprites/cr_scorpion.png',
+    cr_phoenix: 'assets/sprites/cr_phoenix.png',
+    cr_beetle: 'assets/sprites/cr_beetle.png',
+    cr_parasite: 'assets/sprites/cr_parasite.png',
+    cr_anemone: 'assets/sprites/cr_anemone.png',
+    cr_moth: 'assets/sprites/cr_moth.png',
+    cr_boneworm: 'assets/sprites/cr_boneworm.png',
 
     // 10 Cobras Mecânicas + 10 Olhos Mecânicos
     snake_1: 'assets/sprites/snake_1.png',
@@ -62,11 +83,16 @@ window.RTypeSprites = (() => {
     eye_9: 'assets/sprites/eye_9.png',
     eye_10: 'assets/sprites/eye_10.png',
 
-    // 4 Mega Chefões HD
+    // 9 Mega Chefões HD (4 clássicos + 5 Chefões de Era!)
     boss_titan: 'assets/sprites/boss_titan.png',
     boss_dreadnought: 'assets/sprites/boss_dreadnought.png',
     boss_queen: 'assets/sprites/boss_queen.png',
     boss_sentinel: 'assets/sprites/boss_sentinel.png',
+    boss_dragon: 'assets/sprites/boss_dragon.png',
+    boss_brain: 'assets/sprites/boss_brain.png',
+    boss_deathstar: 'assets/sprites/boss_deathstar.png',
+    boss_emperor: 'assets/sprites/boss_emperor.png',
+    boss_kraken: 'assets/sprites/boss_kraken.png',
 
     // Obstáculos HD + Tileset Modular de Cavernas e Labirintos
     ob_asteroid: 'assets/sprites/ob_asteroid.png',
@@ -82,6 +108,22 @@ window.RTypeSprites = (() => {
   };
 
   const cache = Object.create(null);
+
+  // Registra dinamicamente as 40 variações HD de cenário + 10 Olhos Verde-Limão + 4 Cobras Animadas
+  for (let i = 1; i <= 10; i++) {
+    MANIFEST[`col_${i}`] = `assets/sprites/col_${i}.png`;
+    MANIFEST[`wall_${i}`] = `assets/sprites/wall_${i}.png`;
+    MANIFEST[`rock_${i}`] = `assets/sprites/rock_${i}.png`;
+    MANIFEST[`door_${i}`] = `assets/sprites/door_${i}.png`;
+    MANIFEST[`lime_eye_${i}`] = `assets/sprites/lime_eye_${i}.png`;
+  }
+  MANIFEST.snake_sm = 'assets/sprites/snake_sm.png';
+  MANIFEST.snake_md = 'assets/sprites/snake_md.png';
+  MANIFEST.snake_lg = 'assets/sprites/snake_lg.png';
+  MANIFEST.snake_xl = 'assets/sprites/snake_xl.png';
+  for (let p = 1; p <= 6; p++) {
+    MANIFEST[`portal_${p}`] = `assets/sprites/portal_${p}.png`;
+  }
 
   if (typeof Image !== 'undefined') {
     for (const key in MANIFEST) {
@@ -113,5 +155,46 @@ window.RTypeSprites = (() => {
     return true;
   }
 
-  return { get, draw };
+  // Cache LRU para as 6 Cavernas em Primeiro Plano (máx. 2 na GPU por vez -> 0 lag no celular!)
+  const FG_FILES = [
+    'assets/fg/fg_1.png', 'assets/fg/fg_2.png', 'assets/fg/fg_3.png',
+    'assets/fg/fg_4.png', 'assets/fg/fg_5.png', 'assets/fg/fg_6.png'
+  ];
+  const fgCache = new Map();
+  function getFg(idx) {
+    if (typeof Image === 'undefined') return null;
+    const safe = ((idx % FG_FILES.length) + FG_FILES.length) % FG_FILES.length;
+    if (fgCache.has(safe)) {
+      const img = fgCache.get(safe);
+      fgCache.delete(safe);
+      fgCache.set(safe, img);
+      return (img.complete && img.naturalWidth > 0) ? img : null;
+    }
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = FG_FILES[safe];
+    fgCache.set(safe, img);
+    if (fgCache.size > 2) fgCache.delete(fgCache.keys().next().value);
+    return (img.complete && img.naturalWidth > 0) ? img : null;
+  }
+
+  // Renderização ondulante animada para Cobras Espaciais em 4 tamanhos (7 fatias senoidais a 60 FPS!)
+  function drawWave(ctx, key, x, y, targetW, time, phase = 0, slices = 7, amp = 5.5) {
+    const img = get(key);
+    if (!img) return false;
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    const targetH = targetW * (ih / iw);
+    const sw = iw / slices;
+    const dw = targetW / slices;
+    const startX = x - targetW * 0.25;
+    const startY = y - targetH * 0.5;
+    for (let s = 0; s < slices; s++) {
+      const dy = Math.sin(time * 9.5 + phase + s * 0.85) * amp * (0.35 + (s / slices) * 0.9);
+      ctx.drawImage(img, s * sw, 0, sw + 0.6, ih, startX + s * dw, startY + dy, dw + 0.8, targetH);
+    }
+    return true;
+  }
+
+  return { get, draw, drawWave, getFg };
 })();

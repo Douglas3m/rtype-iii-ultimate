@@ -377,6 +377,16 @@ body {
   color: var(--amber);
 }
 
+.menu-logo-img {
+  display: block;
+  margin: 0.15rem auto 0.2rem;
+  max-height: clamp(54px, 11vh, 92px);
+  max-width: 92%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
 .menu-subtitle {
   margin: 0.35rem 0 1.35rem;
   font-family: var(--font-mono);

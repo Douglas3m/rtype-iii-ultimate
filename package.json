@@ -1,6 +1,6 @@
 {
   "name": "rtype-iii-ultimate",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "R-TYPE III Ultimate 3D Edition - Shooter espacial 3D com Nave Aliada Bot, 5 Armas, Cartas Roguelike, Áudio 300%, Save/Load e Fases Infinitas",
   "main": "main.js",
   "author": "Douglas3m",
@@ -36,8 +36,10 @@
       "game.js",
       "build/icon.ico",
       "build/icon.png",
+      "assets/logo_rtype.png",
       "assets/bg/*.jpg",
-      "assets/sprites/*.png"
+      "assets/sprites/*.png",
+      "assets/fg/*.png"
     ],
     "win": {
       "target": [

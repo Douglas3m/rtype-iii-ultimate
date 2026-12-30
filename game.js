@@ -3677,8 +3677,19 @@
     });
     Renderer.drawObstacles?.(ctx, obstacles, currentStage(), animTime);
 
-    // Efeitos visuais de Eventos de Clima Espacial & Fase Bônus Hiperespaço
+    // Portal Dimensional de Entrada da Fase (a nave emerge de um vórtice HD giratório!)
+    if (state === 'playing' && stageElapsed < 3.4 && window.RTypeSprites) {
+      const pAlpha = Math.max(0, 1 - stageElapsed / 3.4);
+      const pIdx = ((currentStage().num || 1) - 1) % 6 + 1;
+      const pSize = 135 * (0.65 + pAlpha * 0.55);
+      window.RTypeSprites.draw(ctx, `portal_${pIdx}`, 78, H * 0.5, pSize, pSize, animTime * 2.4, pAlpha * 0.92);
+    }
+
+    // Efeitos visuais de Eventos de Clima Espacial & Fase Bônus Hiperespaço (com Portais HD!)
     if (isBonusStage) {
+      if (window.RTypeSprites) {
+        window.RTypeSprites.draw(ctx, 'portal_6', W - 70, H * 0.5, 165, 165, -animTime * 2.8, 0.85);
+      }
       ctx.save();
       ctx.strokeStyle = 'rgba(56, 242, 255, 0.35)';
       ctx.lineWidth = 2;
@@ -3702,19 +3713,21 @@
         ctx.fillRect(0, 0, W, H);
       } else if (spaceEvent.type === 'gravity_well') {
         const gx = spaceEvent.gx, gy = spaceEvent.gy;
-        for (let r = 1; r <= 3; r++) {
-          ctx.strokeStyle = r === 1 ? '#e879f9' : '#a855f7';
-          ctx.globalAlpha = 0.55 - r * 0.14;
-          ctx.lineWidth = 2.5;
+        if (!(window.RTypeSprites && window.RTypeSprites.draw(ctx, 'portal_2', gx, gy, 150, 150, animTime * 3.1, 0.92))) {
+          for (let r = 1; r <= 3; r++) {
+            ctx.strokeStyle = r === 1 ? '#e879f9' : '#a855f7';
+            ctx.globalAlpha = 0.55 - r * 0.14;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(gx, gy, 24 * r + Math.sin(animTime * 6 + r) * 6, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 0.9;
+          ctx.fillStyle = '#090214';
           ctx.beginPath();
-          ctx.arc(gx, gy, 24 * r + Math.sin(animTime * 6 + r) * 6, 0, Math.PI * 2);
-          ctx.stroke();
+          ctx.arc(gx, gy, 18, 0, Math.PI * 2);
+          ctx.fill();
         }
-        ctx.globalAlpha = 0.9;
-        ctx.fillStyle = '#090214';
-        ctx.beginPath();
-        ctx.arc(gx, gy, 18, 0, Math.PI * 2);
-        ctx.fill();
       }
       ctx.restore();
     }
@@ -3760,6 +3773,7 @@
     }
 
     if (boss) {
+      boss.stageNum = currentStage().num || (stageIndex + 1);
       Renderer.drawBoss(ctx, boss, animTime, render3D, player);
     }
 
@@ -3992,6 +4006,7 @@
 
     // Camada de Ambiente Escuro com Farol Volumétrico da Nave + Indicador de Ambiente/Direção
     if (state === 'playing') {
+      Renderer.drawForegroundCave?.(ctx, currentStage(), scrollX);
       Renderer.drawDarknessOverlay?.(ctx, player, dayFactor);
       ctx.save();
       ctx.font = '700 11px Consolas, monospace';

@@ -261,14 +261,17 @@ window.RTypeRenderer = (() => {
   }
 
   function drawPlayerR90(ctx, player, time, visualOpts = null) {
-    // Sprite HD Transparente das 6 Naves Jogáveis (com inclinação dinâmica e aura de carga!)
+    // Sprite HD Transparente das 6 Naves Jogáveis com Evolução Real (Forma 1 -> Forma 2 -> Forma 3 Hyper Mode!)
     const Spr = window.RTypeSprites;
     if (Spr) {
       const cls = (visualOpts && visualOpts.shipClass) || 'r90';
-      const key = cls === 'nova' ? 'ship_hyperion' : `ship_${cls}`;
-      const formScale = 1 + Math.min(3, ((visualOpts && visualOpts.shipForm) || 1) - 1) * 0.055;
+      const baseKey = cls === 'nova' ? 'ship_hyperion' : `ship_${cls}`;
+      const form = (visualOpts && visualOpts.shipForm) || 1;
+      const isHyperForm = player.hyperTimer > 0 || (visualOpts && visualOpts.overdriveActive) || form >= 3;
+      const key = isHyperForm ? `${baseKey}_f3` : form >= 2 ? `${baseKey}_f2` : baseKey;
+      const formScale = 1 + Math.min(3, form - 1) * 0.055;
       const tilt = Math.max(-0.22, Math.min(0.22, (player.vy || 0) * 0.00075));
-      if (Spr.draw(ctx, key, player.x, player.y, 76 * formScale, 0, tilt, 1)) {
+      if (Spr.draw(ctx, key, player.x, player.y, 76 * formScale, 0, tilt, 1) || Spr.draw(ctx, baseKey, player.x, player.y, 76 * formScale, 0, tilt, 1)) {
         if (player.charge > 0.12 || player.hyperTimer > 0) {
           const isHyper = player.hyperTimer > 0 || player.beamMode === 'hyper';
           const r = player.hyperTimer > 0 ? 14 + Math.sin(time * 24) * 3 : 5 + player.charge * 12;
@@ -592,13 +595,41 @@ window.RTypeRenderer = (() => {
       let spRot = 0;
 
       if (e.type === 'xeno_mantis' || e.type === 'bio_leech') spKey = 'creature_wasp';
-      else if (e.type === 'titan_heavy' || e.type === 'spawner_carrier' || e.type === 'hive_queen') { spKey = 'creature_spider'; spSize = (e.r || 28) * 2.75; }
-      else if (e.type === 'abyss_eye' || e.type === 'dread_squid' || e.type === 'spore_hive' || e.type === 'plasma_jelly') spKey = 'creature_eye';
-      else if (e.type === 'snake' || e.type === 'bone_dragon' || e.type === 'void_hydra_spawn') { spKey = `snake_${(vIdx % 10) + 1}`; spSize = (e.r || 24) * 3.1; }
+      else if (e.type === 'plasma_jelly') spKey = 'cr_jellyfish';
+      else if (e.type === 'dread_squid') spKey = 'cr_squid';
+      else if (e.type === 'crimson_leviathan') spKey = 'cr_scorpion';
+      else if (e.type === 'void_seraph') spKey = 'cr_phoenix';
+      else if (e.type === 'spore_hive') spKey = 'cr_parasite';
+      else if (e.type === 'hive_queen') { spKey = 'cr_anemone'; spSize = (e.r || 30) * 2.8; }
+      else if (e.type === 'nebula_ray') spKey = 'cr_moth';
+      else if (e.type === 'bone_dragon' || e.type === 'void_hydra_spawn') { spKey = 'cr_boneworm'; spSize = (e.r || 26) * 2.9; }
+      else if (e.type === 'heavy' || e.type === 'shielded') spKey = 'cr_beetle';
+      else if (e.type === 'titan_heavy' || e.type === 'spawner_carrier') { spKey = 'creature_spider'; spSize = (e.r || 28) * 2.75; }
+      else if (e.type === 'abyss_eye') spKey = `lime_eye_${(vIdx % 10) + 1}`;
+      else if (e.type === 'snake') {
+        const tiers = [
+          ['snake_sm', 112, 4.5],
+          ['snake_md', 146, 5.5],
+          ['snake_lg', 182, 6.5],
+          ['snake_xl', 222, 7.5]
+        ];
+        const [snKey, snW, snAmp] = tiers[vIdx % 4];
+        if (Spr.drawWave && Spr.drawWave(ctx, snKey, e.x, e.y, snW, time, e.phase || 0, 7, snAmp)) {
+          if (e.hitFlash > 0) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.beginPath(); ctx.arc(e.x, e.y, (e.r || 20) * 0.9, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }
+          return;
+        }
+        spKey = `snake_${(vIdx % 10) + 1}`;
+        spSize = (e.r || 24) * 3.1;
+      }
       else if (e.type === 'orbital_spinner' || e.type === 'cryo_urchin' || e.type === 'omega_prism' || e.type === 'ring_shooter' || e.type === 'turret') {
-        spKey = `eye_${(vIdx % 10) + 1}`;
+        spKey = (vIdx % 2 === 0 ? `lime_eye_${(vIdx % 10) + 1}` : `eye_${(vIdx % 10) + 1}`);
         if (e.type === 'orbital_spinner' || e.type === 'cryo_urchin') spRot = time * 2.4;
-      } else if (e.type === 'scout' || e.type === 'charger' || e.type === 'heavy' || e.type === 'shielded' || e.type === 'stealth_manta' || e.type === 'kamikaze' || e.type === 'splitter' || e.type === 'void_seraph' || e.type === 'crimson_leviathan' || e.type === 'nebula_ray' || e.type === 'subboss') {
+      } else if (e.type === 'scout' || e.type === 'charger' || e.type === 'stealth_manta' || e.type === 'kamikaze' || e.type === 'splitter' || e.type === 'subboss') {
         spKey = `enemy_ship_${(vIdx % 6) + 1}`;
         if (e.type === 'subboss') spSize = 112;
       } else if (e.type === 'micro_drone') {
@@ -1271,14 +1302,21 @@ window.RTypeRenderer = (() => {
 
     // Subchefe (Mid-Boss) com casco reforçado e barra de vida flutuante
     if (e.type === 'subboss') {
-      // Mega Chefões HD Transparentes (Bydo Titan, Dreadnought, Rainha Colmeia, Sentinela Orbital) + Partes Destrutíveis!
+      // 9 Mega Chefões HD Transparentes (4 clássicos + 5 Chefões de Era: Dragão, Cérebro, Estação-Morte, Imperador, Kraken!)
     const Spr = window.RTypeSprites;
     if (Spr) {
-      const shape = boss.shape || 'dreadnought';
-      const bossKey =
-        shape === 'dreadnought' || shape === 'citadel' ? 'boss_dreadnought' :
-        shape === 'hydra' || shape === 'emperor' ? 'boss_queen' :
-        shape === 'starforge' ? 'boss_sentinel' : 'boss_titan';
+      const BOSS_POOL = [
+        'boss_dreadnought', 'boss_titan', 'boss_queen', 'boss_sentinel',
+        'boss_dragon', 'boss_brain', 'boss_deathstar', 'boss_emperor', 'boss_kraken'
+      ];
+      const stNum = boss.stageNum || 1;
+      let bossKey;
+      if (stNum % 40 === 0) bossKey = 'boss_emperor';
+      else if (stNum % 30 === 0) bossKey = 'boss_deathstar';
+      else if (stNum % 20 === 0) bossKey = 'boss_brain';
+      else if (stNum % 10 === 0) bossKey = 'boss_dragon';
+      else if (stNum % 5 === 0) bossKey = 'boss_kraken';
+      else bossKey = BOSS_POOL[(stNum - 1) % BOSS_POOL.length];
       const breath = 1 + Math.sin(time * 3.4) * 0.035;
       const bSize = Math.max(176, (boss.r || boss.radius || 64) * 3.0) * breath;
       drawBossOrganicLayer(ctx, boss, time, player, false);
@@ -1588,14 +1626,21 @@ window.RTypeRenderer = (() => {
       ctx.stroke();
       ctx.restore();
     }
-    // Mega Chefões HD Transparentes (Bydo Titan, Dreadnought, Rainha Colmeia, Sentinela Orbital) + Partes Destrutíveis!
+    // 9 Mega Chefões HD Transparentes (4 clássicos + 5 Chefões de Era: Dragão, Cérebro, Estação-Morte, Imperador, Kraken!)
     const Spr = window.RTypeSprites;
     if (Spr) {
-      const shape = boss.shape || 'dreadnought';
-      const bossKey =
-        shape === 'dreadnought' || shape === 'citadel' ? 'boss_dreadnought' :
-        shape === 'hydra' || shape === 'emperor' ? 'boss_queen' :
-        shape === 'starforge' ? 'boss_sentinel' : 'boss_titan';
+      const BOSS_POOL = [
+        'boss_dreadnought', 'boss_titan', 'boss_queen', 'boss_sentinel',
+        'boss_dragon', 'boss_brain', 'boss_deathstar', 'boss_emperor', 'boss_kraken'
+      ];
+      const stNum = boss.stageNum || 1;
+      let bossKey;
+      if (stNum % 40 === 0) bossKey = 'boss_emperor';
+      else if (stNum % 30 === 0) bossKey = 'boss_deathstar';
+      else if (stNum % 20 === 0) bossKey = 'boss_brain';
+      else if (stNum % 10 === 0) bossKey = 'boss_dragon';
+      else if (stNum % 5 === 0) bossKey = 'boss_kraken';
+      else bossKey = BOSS_POOL[(stNum - 1) % BOSS_POOL.length];
       const breath = 1 + Math.sin(time * 3.4) * 0.035;
       const bSize = Math.max(176, (boss.r || boss.radius || 64) * 3.0) * breath;
       drawBossOrganicLayer(ctx, boss, time, player, false);
@@ -1782,12 +1827,13 @@ window.RTypeRenderer = (() => {
       if (ob.x + (ob.w || 60) < -70 || ob.x > W + 70) continue;
       ctx.save();
 
-      // Túnel Metálico Orbital Pressurizado & Ilha de Labirinto (Textura Modular HD!)
+      // Túnel Metálico Orbital Pressurizado & Ilha de Labirinto (10 Muros HD por Bioma!)
       if (ob.kind === 'tech_tunnel' || ob.kind === 'labyrinth_wall') {
         const isIsland = ob.kind === 'labyrinth_wall';
-        const metalImg = window.RTypeSprites ? window.RTypeSprites.get('tile_metal_wall') : null;
-        if (metalImg) {
-          ctx.drawImage(metalImg, ob.x, ob.y, ob.w, ob.h);
+        const wIdx = (((st && st.num) || 1) - 1) % 10 + 1;
+        const wallImg = window.RTypeSprites ? (window.RTypeSprites.get(`wall_${wIdx}`) || window.RTypeSprites.get('tile_metal_wall')) : null;
+        if (wallImg) {
+          ctx.drawImage(wallImg, ob.x, ob.y, ob.w, ob.h);
         } else {
           ctx.fillStyle = isIsland ? '#1e293b' : '#172033';
           ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
@@ -1802,12 +1848,13 @@ window.RTypeRenderer = (() => {
         continue;
       }
 
-      // Asteroide Rochoso Espacial Sólido (Sprite HD Transparente!)
+      // Asteroide / Rocha Espacial Sólida (10 Pedras HD Transparentes por Bioma!)
       if (ob.kind === 'asteroid') {
         const cx = ob.x + ob.w * 0.5;
         const cy = ob.y + ob.h * 0.5;
         const Spr = window.RTypeSprites;
-        if (Spr && Spr.draw(ctx, 'ob_asteroid', cx, cy, ob.w * 1.15, ob.h * 1.15, time * 0.6 + i, 1)) {
+        const rIdx = ((((st && st.num) || 1) + i) % 10) + 1;
+        if (Spr && (Spr.draw(ctx, `rock_${rIdx}`, cx, cy, ob.w * 1.18, ob.h * 1.18, time * 0.55 + i, 1) || Spr.draw(ctx, 'ob_asteroid', cx, cy, ob.w * 1.15, ob.h * 1.15, time * 0.6 + i, 1))) {
           ctx.restore();
           continue;
         }
@@ -1983,15 +2030,20 @@ window.RTypeRenderer = (() => {
         continue;
       }
 
-      // Portas Blindadas que Abrem e Fecham (duas folhas metálicas com semáforo de abertura!)
+      // Portas Blindadas que Abrem e Fecham (10 Portas HD por Bioma com semáforo de abertura!)
       if (ob.kind === 'blast_door') {
         const doorCol = ob.openRatio > 0.55 ? '#34d399' : ob.openRatio > 0.2 ? '#facc15' : '#ff3b6b';
-        ctx.fillStyle = '#1e293b';
+        const dIdx = (((st && st.num) || 1) - 1) % 10 + 1;
+        const doorImg = window.RTypeSprites ? window.RTypeSprites.get(`door_${dIdx}`) : null;
+        if (doorImg) {
+          ctx.drawImage(doorImg, ob.x, ob.y, ob.w, ob.h);
+        } else {
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+        }
         ctx.strokeStyle = doorCol;
         ctx.lineWidth = 2;
-        ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
         ctx.strokeRect(ob.x + 1, ob.y + 1, ob.w - 2, ob.h - 2);
-        // Listras de comporta + luz indicadora
         ctx.fillStyle = doorCol;
         const edgeY = ob.fromTop ? ob.y + ob.h - 7 : ob.y + 2;
         ctx.fillRect(ob.x + 4, edgeY, ob.w - 8, 5);
@@ -2025,6 +2077,18 @@ window.RTypeRenderer = (() => {
           ctx.lineTo(ob.x + ob.w * 0.5, ob.y + ob.h - 14);
           ctx.stroke();
         }
+        ctx.restore();
+        continue;
+      }
+
+      // Colunas e Pistões HD (10 Colunas temáticas por Bioma!)
+      const cIdx = (((st && st.num) || 1) - 1) % 10 + 1;
+      const colImg = window.RTypeSprites ? window.RTypeSprites.get(`col_${cIdx}`) : null;
+      if (colImg && !ob.hitFlash) {
+        ctx.drawImage(colImg, ob.x, ob.y, ob.w, ob.h);
+        ctx.strokeStyle = ob.destructible ? '#facc15' : ob.kind === 'piston' ? '#fb923c' : (st.wallAccent || '#38bdf8');
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(ob.x + 1, ob.y + 1, ob.w - 2, ob.h - 2);
         ctx.restore();
         continue;
       }
@@ -2081,9 +2145,25 @@ window.RTypeRenderer = (() => {
     ctx.restore();
   }
 
+  // Camada de Caverna em Primeiro Plano (Parallax 3D passando à frente da câmera!)
+  function drawForegroundCave(ctx, st, scrollX) {
+    if (!window.RTypeSprites || !window.RTypeSprites.getFg) return;
+    const stNum = (st && st.num) || 1;
+    if (!(st && st.hasCeiling) && stNum % 2 !== 0) return;
+    const fgImg = window.RTypeSprites.getFg(stNum - 1);
+    if (!fgImg) return;
+    const off = (scrollX * 1.18) % W;
+    ctx.save();
+    ctx.globalAlpha = 0.78;
+    ctx.drawImage(fgImg, -off, 0, W, H);
+    ctx.drawImage(fgImg, W - off, 0, W, H);
+    ctx.restore();
+  }
+
   return {
     drawBackground,
     drawDarknessOverlay,
+    drawForegroundCave,
     drawObstacles,
     drawPlayerR90,
     drawForcePod,
