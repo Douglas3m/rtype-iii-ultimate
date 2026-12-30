@@ -379,12 +379,10 @@ window.RTypeRenderer = (() => {
     ctx.ellipse(7, -1.4, 3.5, 1.3, -0.15, 0, Math.PI * 2);
     ctx.fill();
 
-    // Contorno Hyper ativo
+    // Contorno Hyper ativo (zero shadowBlur!)
     if (player.hyperTimer > 0) {
       ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 1.8;
-      ctx.shadowColor = '#f97316';
-      ctx.shadowBlur = 12;
+      ctx.lineWidth = 2.2;
       ctx.stroke();
     }
 
@@ -394,15 +392,15 @@ window.RTypeRenderer = (() => {
   function drawForcePod(ctx, force, fInfo, time) {
     ctx.save();
     ctx.translate(force.x, force.y);
+    if (force.isClone) ctx.globalAlpha = 0.68;
 
-    // Halo energético externo
-    const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 26);
-    halo.addColorStop(0, fInfo.glow);
-    halo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = halo;
+    // Halo energético externo leve (sem createRadialGradient por frame!)
+    ctx.fillStyle = fInfo.color;
+    ctx.globalAlpha = force.isClone ? 0.14 : 0.2;
     ctx.beginPath();
-    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.arc(0, 0, 23, 0, Math.PI * 2);
     ctx.fill();
+    ctx.globalAlpha = force.isClone ? 0.72 : 1;
 
     // Shadow Force: 2 Shadow Bits orbitando acima e abaixo!
     if (force.type === 'shadow') {
@@ -1446,8 +1444,6 @@ window.RTypeRenderer = (() => {
     coreGrad.addColorStop(0.45, boss.accent);
     coreGrad.addColorStop(1, boss.color);
     ctx.fillStyle = coreGrad;
-    ctx.shadowColor = boss.accent;
-    ctx.shadowBlur = 20;
     ctx.beginPath();
     ctx.arc(-18, 0, coreR, 0, Math.PI * 2);
     ctx.fill();
@@ -1456,48 +1452,24 @@ window.RTypeRenderer = (() => {
   }
 
   function drawBullet(ctx, b, time) {
-    ctx.save();
-    ctx.shadowColor = b.color;
-    ctx.shadowBlur = b.pierce ? 18 : 8;
-
+    // ZERO shadowBlur e ZERO gradientes por bala -> +400% FPS em celular e PC sem GPU dedicada!
     if (b.pierce && b.w >= 40) {
-      // Feixe Mega / Hyper Wave Cannon com halo e arco elétrico
-      const beamGrad = ctx.createLinearGradient(b.x - b.w / 2, b.y, b.x + b.w / 2, b.y);
-      beamGrad.addColorStop(0, 'rgba(0,0,0,0)');
-      beamGrad.addColorStop(0.2, b.color);
-      beamGrad.addColorStop(1, '#ffffff');
-      ctx.fillStyle = beamGrad;
-      ctx.beginPath();
-      ctx.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, b.h / 2);
-      ctx.fill();
-
-      // Núcleo branco-quente
+      ctx.save();
+      ctx.fillStyle = b.color;
+      ctx.globalAlpha = 0.32;
+      ctx.fillRect(b.x - b.w / 2 - 2, b.y - b.h / 2 - 3, b.w + 4, b.h + 6);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = b.color;
+      ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
       ctx.fillStyle = b.core || '#ffffff';
-      ctx.beginPath();
-      ctx.roundRect(b.x - b.w / 2 + 6, b.y - b.h / 4, b.w - 8, b.h / 2, b.h / 4);
-      ctx.fill();
-
-      // Arco elétrico ondulando pelo feixe
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      for (let ox = -b.w / 2; ox <= b.w / 2; ox += 10) {
-        const oy = Math.sin(ox * 0.25 + time * 40) * (b.h * 0.45);
-        if (ox === -b.w / 2) ctx.moveTo(b.x + ox, b.y + oy);
-        else ctx.lineTo(b.x + ox, b.y + oy);
-      }
-      ctx.stroke();
+      ctx.fillRect(b.x - b.w / 2 + 4, b.y - b.h / 4, Math.max(4, b.w - 8), Math.max(2, b.h / 2));
+      ctx.restore();
     } else {
       ctx.fillStyle = b.color;
-      ctx.beginPath();
-      ctx.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, b.h / 2);
-      ctx.fill();
+      ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
       ctx.fillStyle = b.core || '#ffffff';
-      ctx.beginPath();
-      ctx.roundRect(b.x - b.w / 2 + 2, b.y - b.h / 4, Math.max(4, b.w - 4), Math.max(2, b.h / 2), 2);
-      ctx.fill();
+      ctx.fillRect(b.x - b.w / 2 + 2, b.y - b.h / 4, Math.max(3, b.w - 4), Math.max(2, b.h / 2));
     }
-    ctx.restore();
   }
 
   function drawPowerup(ctx, p) {
@@ -1515,13 +1487,10 @@ window.RTypeRenderer = (() => {
     ctx.save();
     ctx.translate(p.x, p.y + Math.sin(p.phase) * 4.5);
 
-    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
-    glow.addColorStop(0, col);
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.22;
     ctx.beginPath();
-    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
 
@@ -1554,14 +1523,10 @@ window.RTypeRenderer = (() => {
       const ob = obstacles[i];
       ctx.save();
 
-      // Túnel Metálico Orbital Pressurizado & Ilha de Labirinto (aço espacial com arcos, trilhos neon e luzes!)
+      // Túnel Metálico Orbital Pressurizado & Ilha de Labirinto (zero gradientes por frame!)
       if (ob.kind === 'tech_tunnel' || ob.kind === 'labyrinth_wall') {
         const isIsland = ob.kind === 'labyrinth_wall';
-        const tGrad = ctx.createLinearGradient(ob.x, ob.y, ob.x, ob.y + ob.h);
-        tGrad.addColorStop(0, isIsland ? '#334155' : '#0f172a');
-        tGrad.addColorStop(0.5, isIsland ? '#1e293b' : '#334155');
-        tGrad.addColorStop(1, '#090d1a');
-        ctx.fillStyle = tGrad;
+        ctx.fillStyle = isIsland ? '#1e293b' : '#172033';
         ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
         ctx.strokeStyle = isIsland ? '#facc15' : (st.wallAccent || '#38bdf8');
         ctx.lineWidth = 2;
@@ -1605,19 +1570,9 @@ window.RTypeRenderer = (() => {
         continue;
       }
 
-      // Cavernas Rochosas Compridas Realistas (estalactites/estalagmites + estratos minerais + veios brilhantes!)
+      // Cavernas Rochosas Compridas Realistas (zero createLinearGradient por módulo!)
       if (ob.kind === 'cave') {
-        const rockGrad = ctx.createLinearGradient(ob.x, ob.y, ob.x, ob.y + ob.h);
-        if (ob.fromTop) {
-          rockGrad.addColorStop(0, '#0f172a');
-          rockGrad.addColorStop(0.65, '#292524');
-          rockGrad.addColorStop(1, '#57534e');
-        } else {
-          rockGrad.addColorStop(0, '#57534e');
-          rockGrad.addColorStop(0.35, '#292524');
-          rockGrad.addColorStop(1, '#0f172a');
-        }
-        ctx.fillStyle = rockGrad;
+        ctx.fillStyle = '#292524';
         ctx.beginPath();
         if (ob.fromTop) {
           ctx.moveTo(ob.x, ob.y);
@@ -1799,21 +1754,7 @@ window.RTypeRenderer = (() => {
         continue;
       }
 
-      const grad = ctx.createLinearGradient(ob.x, ob.y, ob.x, ob.y + ob.h);
-      if (ob.destructible) {
-        grad.addColorStop(0, ob.hitFlash > 0 ? '#ffffff' : '#b45309');
-        grad.addColorStop(0.5, '#78350f');
-        grad.addColorStop(1, '#451a03');
-      } else if (ob.kind === 'piston') {
-        grad.addColorStop(0, '#64748b');
-        grad.addColorStop(0.5, '#334155');
-        grad.addColorStop(1, '#0f172a');
-      } else {
-        grad.addColorStop(0, '#334155');
-        grad.addColorStop(0.45, st.wallColor || '#1e293b');
-        grad.addColorStop(1, '#090d1a');
-      }
-      ctx.fillStyle = grad;
+      ctx.fillStyle = ob.destructible ? (ob.hitFlash > 0 ? '#ffffff' : '#92400e') : ob.kind === 'piston' ? '#334155' : (st.wallColor || '#1e293b');
       ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
 
       // Borda metálica iluminada

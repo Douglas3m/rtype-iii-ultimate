@@ -392,10 +392,10 @@
     level: 1,
     podLevel: 1,
     podXp: 0,
-    podCount: 2, // 2 Armas Force (Frente + Trás) desde o início, evoluindo até 3!
+    podCount: 3, // 3 Armas Force Caçadoras à frente + 3 Clones Orbitais ao redor da nave!
     fireCooldown: 0
   };
-  // Posições independentes dos Pods quando em modo Caçador Autônomo (voam por toda a tela!)
+  // Posições independentes dos 3 Pods Caçadores Autônomos (voam por toda a tela!)
   const hunterPods = [
     { x: 170, y: H / 2 },
     { x: 90,  y: H / 2 },
@@ -403,9 +403,9 @@
   ];
 
   function getAllForcePods() {
-    const count = Math.max(2, Math.min(3, force.podCount || 2));
     const pods = [];
-    for (let p = 0; p < count; p++) {
+    // 1. Os 3 Pods Principais (Acoplados Frente/Trás/Topo ou Caçando à frente por toda a tela!)
+    for (let p = 0; p < 3; p++) {
       const hp = hunterPods[p] || { x: force.x, y: force.y };
       pods.push({
         x: p === 0 ? force.x : hp.x,
@@ -413,8 +413,26 @@
         type: force.type,
         spin: force.spin + p * 1.4,
         podIndex: p,
-        podLevel: force.podLevel || 1
+        podLevel: force.podLevel || 1,
+        isClone: false
       });
+    }
+    // 2. Quando os 3 Pods estão à frente caçando, 3 CLONES HOLOGRÁFICOS orbitam 360° ao redor da sua nave!
+    if (force.attached === 'free') {
+      const orbitRx = 62 + (force.podLevel || 1) * 2.5;
+      const orbitRy = 48 + (force.podLevel || 1) * 2;
+      for (let c = 0; c < 3; c++) {
+        const ang = (force.orbitAngle || 0) * 1.15 + (c * Math.PI * 2) / 3;
+        pods.push({
+          x: Math.max(24, Math.min(W - 24, player.x + Math.cos(ang) * orbitRx)),
+          y: Math.max(ceilingY() + 14, Math.min(floorY() - 14, player.y + Math.sin(ang) * orbitRy)),
+          type: force.type,
+          spin: -force.spin + c * 1.2,
+          podIndex: c,
+          podLevel: force.podLevel || 1,
+          isClone: true
+        });
+      }
     }
     return pods;
   }
@@ -1020,7 +1038,7 @@
     force.level = 1;
     force.podLevel = 1;
     force.podXp = 0;
-    force.podCount = Math.max(2, sc.startPods || 2);
+    force.podCount = 3;
     bossReachedInStage = false;
 
     menuOverlay.hidden = true;
@@ -1143,7 +1161,11 @@
     bannerTimer = isBoss ? 2.5 : 2.2;
   }
 
-  function updateHUD() {
+  let lastHudSyncMs = 0;
+  function updateHUD(forceSync = false) {
+    const nowMs = performance.now();
+    if (!forceSync && state === 'playing' && (nowMs - lastHudSyncMs) < 95) return;
+    lastHudSyncMs = nowMs;
     hudScore.textContent = String(score).padStart(6, '0');
     hudLives.textContent = lives > 0 ? '▲'.repeat(Math.min(lives, 5)) : '—';
     if (hudLifeFill && hudLifeHp) {
@@ -1277,7 +1299,8 @@
       force.orbitAngle = 0;
       hunterPods[0].x = player.x + 56; hunterPods[0].y = player.y - 26;
       hunterPods[1].x = player.x + 56; hunterPods[1].y = player.y + 26;
-      spawnPopup(player.x, player.y - 28, '🚀 ARMAS LANÇADAS À FRENTE! [R] VOLTAR', FORCE_TYPES[force.type].color);
+      hunterPods[2].x = player.x + 76; hunterPods[2].y = player.y;
+      spawnPopup(player.x, player.y - 28, '🚀 3 ARMAS À FRENTE + 3 CLONES EM ÓRBITA! [R] VOLTAR', FORCE_TYPES[force.type].color);
     } else {
       recallForcePods();
     }
@@ -2724,23 +2747,22 @@
       currentAimAngle = 0;
     }
 
-    // Movimento dos Force Pods: Acoplados (FRENTE + TRÁS) ou CAÇADORES AUTÔNOMOS por toda a tela!
+    // Movimento dos 3 Force Pods Caçadores + 3 Clones Orbitais ao redor da nave!
     force.spin += (force.type === 'cyclone' && force.attached === 'free' ? 16 : 4.5) * dt;
-    const podCountNow = Math.max(2, Math.min(3, force.podCount || 2));
     if (force.attached !== 'free') {
-      // Acoplados: Pod 0 na FRENTE (+36), Pod 1 ATRÁS (-36), Pod 2 acima (-38)
+      // Acoplados: Pod 0 na FRENTE (+36), Pod 1 ATRÁS (-36), Pod 2 acima (-40)
       force.x += (player.x + 36 - force.x) * Math.min(1, dt * 16);
       force.y += (player.y - force.y) * Math.min(1, dt * 16);
       hunterPods[0].x = force.x; hunterPods[0].y = force.y;
       hunterPods[1].x += (player.x - 36 - hunterPods[1].x) * Math.min(1, dt * 16);
       hunterPods[1].y += (player.y - hunterPods[1].y) * Math.min(1, dt * 16);
       hunterPods[2].x += (player.x - hunterPods[2].x) * Math.min(1, dt * 16);
-      hunterPods[2].y += (player.y - 42 - hunterPods[2].y) * Math.min(1, dt * 16);
+      hunterPods[2].y += (player.y - 40 - hunterPods[2].y) * Math.min(1, dt * 16);
       cachedForcePods = getAllForcePods();
     } else {
-      // MODO CAÇADOR AUTÔNOMO: voam à frente e por TODOS OS CANTOS DA TELA antecipando inimigos!
-      force.orbitAngle = (force.orbitAngle || 0) + 2.4 * dt;
-      for (let p = 0; p < podCountNow; p++) {
+      // 3 PODS CAÇADORES AUTÔNOMOS À FRENTE + 3 CLONES ORBITANDO AO REDOR DA NAVE!
+      force.orbitAngle = (force.orbitAngle || 0) + 2.5 * dt;
+      for (let p = 0; p < 3; p++) {
         const hp = hunterPods[p];
         // Cada Pod escolhe um alvo independente na frente da tela (ou patrulha setores diferentes!)
         let tx = Math.min(W - 95, player.x + 220 + p * 110 + Math.cos(force.orbitAngle + p * 2.1) * 90);
@@ -2773,11 +2795,11 @@
     }
 
     // TODOS os Force Pods (acoplados Frente/Trás ou Caçando Autônomos na tela!) disparam com mira precisa!
-    if (force.fireCooldown <= 0 && (enemies.length > 0 || boss || keys.fire) && bullets.length < 110) {
-      force.fireCooldown = Math.max(0.12, 0.19 / (perks.fireRateMult || 1));
+    if (force.fireCooldown <= 0 && (enemies.length > 0 || boss || keys.fire) && bullets.length < 92) {
+      force.fireCooldown = Math.max(0.14, 0.21 / (perks.fireRateMult || 1));
       const fDmg = Math.round(11 * perks.dmgMult * (1 + (force.podLevel - 1) * 0.12));
       for (const pod of cachedForcePods) {
-        // Quando acoplado atrás (podIndex === 1 && attached !== 'free'), cobre também a retaguarda/flanco!
+        if (bullets.length >= 96) break;
         const ang = (force.attached !== 'free' && pod.podIndex === 1 && !currentAimTarget)
           ? Math.PI
           : (currentAimTarget ? Math.atan2(currentAimTarget.y - pod.y, currentAimTarget.x - pod.x) : 0);
@@ -2789,10 +2811,10 @@
           vy: Math.sin(ang) * 740,
           w: actSyn?.id === 'aegis_fortress' ? 28 : 18,
           h: actSyn?.id === 'aegis_fortress' ? 7 : 4.5,
-          damage: actSyn?.id === 'solar_cyclone' ? Math.round(fDmg * 1.3) : fDmg,
+          damage: pod.isClone ? Math.round(fDmg * 0.78) : (actSyn?.id === 'solar_cyclone' ? Math.round(fDmg * 1.3) : fDmg),
           pierce: activeWeaponMode === 'railgun' || isPierceSyn,
           homing: activeWeaponMode === 'swarm' || activeWeaponMode === 'homing_laser' || actSyn?.id === 'phantom_swarm',
-          color: actSyn?.id === 'quantum_vortex' ? '#c084fc' : FORCE_TYPES[force.type].color,
+          color: pod.isClone ? '#38f2ff' : (actSyn?.id === 'quantum_vortex' ? '#c084fc' : FORCE_TYPES[force.type].color),
           core: '#ffffff'
         });
         if (actSyn?.id === 'solar_cyclone' && currentAimTarget && teslaBeams.length < 14 && Math.hypot(currentAimTarget.x - pod.x, currentAimTarget.y - pod.y) < 310) {
