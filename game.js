@@ -28,11 +28,17 @@
     }
   }
 
+  // Trava de FPS para PC fraco / celular (padrão 30 FPS cravados; alternável: 30 -> 24 -> 60 FPS)
+  const FPS_MODES = [30, 24, 60];
+  let targetFps = Number(localStorage.getItem('rtype3_fps') || 30);
+  if (!FPS_MODES.includes(targetFps)) targetFps = 30;
+  let lastFrameRendered = 0;
+
   function resizeViewport() {
     const vw = Math.max(320, window.innerWidth || W);
     const vh = Math.max(240, window.innerHeight || H);
-    // Resolução interna fixa 1:1 super leve (450p no celular, 540p nativo no PC — nunca realoca canvas no meio da partida!)
-    const targetH = isMobDevice ? 450 : 540;
+    // Resolução interna leve conforme o modo de FPS (360p em 24 FPS, 450p em 30 FPS, 540p em 60 FPS)
+    const targetH = targetFps <= 24 ? 360 : (isMobDevice || targetFps <= 30) ? 450 : 540;
     const aspect = vw / vh;
     canvasH = targetH;
     canvasW = Math.max(480, Math.round(targetH * aspect));
@@ -95,6 +101,18 @@
   const btnToggleHud = document.getElementById('btn-toggle-hud');
   const btnFullscreen = document.getElementById('btn-fullscreen');
   const btnToggleTouch = document.getElementById('btn-toggle-touch');
+  const btnFpsCap = document.getElementById('btn-fps-cap');
+  if (btnFpsCap) {
+    btnFpsCap.textContent = `⚡ ${targetFps} FPS`;
+    btnFpsCap.addEventListener('click', () => {
+      const idx = (FPS_MODES.indexOf(targetFps) + 1) % FPS_MODES.length;
+      targetFps = FPS_MODES[idx];
+      localStorage.setItem('rtype3_fps', String(targetFps));
+      btnFpsCap.textContent = `⚡ ${targetFps} FPS`;
+      resizeViewport();
+      spawnPopup(W * 0.5, 90, `⚡ MODO ${targetFps} FPS ATIVO`, '#38bdf8');
+    });
+  }
   const touchControls = document.getElementById('touch-controls');
   const touchMoveZone = document.getElementById('touch-move-zone');
   const touchStickBase = document.getElementById('touch-stick-base');
@@ -3679,8 +3697,8 @@
     Renderer.drawObstacles?.(ctx, obstacles, currentStage(), animTime);
 
     // Portal Dimensional de Entrada da Fase (a nave emerge de um vórtice HD giratório!)
-    if (state === 'playing' && stageElapsed < 3.4 && window.RTypeSprites) {
-      const pAlpha = Math.max(0, 1 - stageElapsed / 3.4);
+    if (state === 'playing' && stageTimer < 3.4 && window.RTypeSprites) {
+      const pAlpha = Math.max(0, 1 - stageTimer / 3.4);
       const pIdx = ((currentStage().num || 1) - 1) % 6 + 1;
       const pSize = 135 * (0.65 + pAlpha * 0.55);
       window.RTypeSprites.draw(ctx, `portal_${pIdx}`, 78, H * 0.5, pSize, pSize, animTime * 2.4, pAlpha * 0.92);
@@ -4007,7 +4025,7 @@
 
     // Camada de Ambiente Escuro com Farol Volumétrico da Nave + Indicador de Ambiente/Direção
     if (state === 'playing') {
-      if (dynScale >= 0.85) Renderer.drawForegroundCave?.(ctx, currentStage(), scrollX);
+      if (targetFps >= 60 && dynScale >= 0.85) Renderer.drawForegroundCave?.(ctx, currentStage(), scrollX);
       Renderer.drawDarknessOverlay?.(ctx, player, dayFactor);
       ctx.save();
       ctx.font = '700 11px Consolas, monospace';
@@ -4429,19 +4447,22 @@
 
   let lastTime = performance.now();
   function loop(now) {
+    requestAnimationFrame(loop);
+    const frameInterval = 1000 / targetFps;
+    if (now - lastFrameRendered < frameInterval - 1.5) return;
+    lastFrameRendered = now;
+
     const rawMs = now - lastTime;
-    const dt = Math.min(0.05, rawMs / 1000);
+    const dt = Math.min(0.06, Math.max(0.001, rawMs / 1000));
     lastTime = now;
 
-    // Monitor leve de FPS (nunca redimensiona o canvas no meio do jogo -> 0 travamentos de GPU!)
     if (state === 'playing' && rawMs > 0 && rawMs < 120) {
       avgFrameMs = avgFrameMs * 0.94 + rawMs * 0.06;
-      dynScale = avgFrameMs > 22 ? 0.8 : 1.0;
+      dynScale = avgFrameMs > 38 ? 0.8 : 1.0;
     }
 
     update(dt);
     draw();
-    requestAnimationFrame(loop);
   }
 
   initStars();
