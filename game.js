@@ -10,22 +10,33 @@
   const W = 960;
   const H = 540;
 
-  // Viewport Responsivo Sem Distorção (100% Tela Cheia em qualquer celular, tablet ou monitor!)
+  // Viewport Responsivo Sem Distorção + Resolução Dinâmica Adaptativa (60 FPS em qualquer tela!)
+  const isMobDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   let canvasW = W;
   let canvasH = H;
   let viewScale = 1;
   let viewOffX = 0;
   let viewOffY = 0;
+  let dynScale = 1.0;
+  let avgFrameMs = 16.6;
+  let slowFrameStreak = 0;
+  let fastFrameStreak = 0;
+
+  function hapticPulse(ms = 22) {
+    if (isMobDevice && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try { navigator.vibrate(ms); } catch { /* sem suporte */ }
+    }
+  }
 
   function resizeViewport() {
     const vw = Math.max(320, window.innerWidth || W);
     const vh = Math.max(240, window.innerHeight || H);
-    const isMob = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-    // Resolução interna otimizada para 60 FPS constantes em celular e PC sem GPU dedicada!
-    const targetH = isMob ? 540 : Math.min(680, Math.max(540, Math.round(vh * Math.min(1.15, window.devicePixelRatio || 1))));
+    // Resolução interna adaptativa (trava 60 FPS em 4K, iGPU e celulares sem alterar proporção!)
+    const baseH = isMobDevice ? 540 : Math.min(680, Math.max(540, Math.round(vh * Math.min(1.15, window.devicePixelRatio || 1))));
+    const targetH = Math.max(380, Math.round(baseH * dynScale));
     const aspect = vw / vh;
     canvasH = targetH;
-    canvasW = Math.max(540, Math.round(targetH * aspect));
+    canvasW = Math.max(480, Math.round(targetH * aspect));
     if (canvas.width !== canvasW || canvas.height !== canvasH) {
       canvas.width = canvasW;
       canvas.height = canvasH;
@@ -1256,9 +1267,11 @@
   }
 
   function spawnExplosion(x, y, color, count = 18) {
-    if (particles.length >= 120) return;
-    const room = 120 - particles.length;
-    const n = Math.min(room, prefersReducedMotion ? Math.ceil(count * 0.4) : Math.min(count, 16));
+    const maxParticles = isMobDevice ? 75 : 120;
+    if (particles.length >= maxParticles) return;
+    const room = maxParticles - particles.length;
+    const n = Math.min(room, prefersReducedMotion ? Math.ceil(count * 0.4) : Math.min(count, isMobDevice ? 11 : 16));
+    if (count >= 30) hapticPulse(28);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 40 + Math.random() * 210;
@@ -1888,15 +1901,29 @@
         vx: -74 * advMult, phase: Math.random() * 6, hp, maxHp: hp,
         radius: 26, r: 26, color: '#a3e635', score: 490, fireCd: 1.35
       });
-    } else if (r < 0.993) {
-      // 14. LOUVA-A-DEUS XENO (predador quitinoso com foices articuladas!)
-      const hp = scaleEnemyHp(68, 'medium');
+    } else if (r < 0.992) {
+      // 14. CRIATURAS ALIENÍGENAS ORGÂNICAS (Dragão Ósseo, Rainha Colmeia, Ouriço Crio, Raia Nebulosa, Cria de Hidra, Louva-a-Deus Xeno!)
       const by = minY + Math.random() * (maxY - minY);
-      enemies.push({
-        type: 'xeno_mantis', x: W + 44, y: by, baseY: by,
-        vx: -150 * advMult, phase: Math.random() * 6, hp, maxHp: hp,
-        radius: 22, r: 22, color: '#34d399', score: 430, fireCd: 1.2
-      });
+      const pick = Math.random();
+      if (pick < 0.17) {
+        const hp = scaleEnemyHp(96, 'heavy');
+        enemies.push({ type: 'bone_dragon', x: W + 48, y: by, baseY: by, vx: -112 * advMult, phase: Math.random() * 6, hp, maxHp: hp, radius: 27, r: 27, color: '#e2e8f0', score: 540, fireCd: 1.15 });
+      } else if (pick < 0.34) {
+        const hp = scaleEnemyHp(118, 'heavy');
+        enemies.push({ type: 'hive_queen', x: W + 52, y: by, baseY: by, vx: -68 * advMult, vy: (Math.random() - 0.5) * 48, phase: Math.random() * 6, hp, maxHp: hp, radius: 30, r: 30, color: '#e879f9', score: 660, fireCd: 1.4, spawnCd: 2.3 });
+      } else if (pick < 0.51) {
+        const hp = scaleEnemyHp(78, 'medium');
+        enemies.push({ type: 'cryo_urchin', x: W + 42, y: by, baseY: by, vx: -105 * advMult, vy: (Math.random() - 0.5) * 65, phase: Math.random() * 6, hp, maxHp: hp, radius: 22, r: 22, color: '#38bdf8', score: 440, fireCd: 1.3 });
+      } else if (pick < 0.68) {
+        const hp = scaleEnemyHp(84, 'medium');
+        enemies.push({ type: 'nebula_ray', x: W + 46, y: by, baseY: by, vx: -138 * advMult, phase: Math.random() * 6, hp, maxHp: hp, radius: 25, r: 25, color: '#22d3ee', score: 470, fireCd: 1.25 });
+      } else if (pick < 0.85) {
+        const hp = scaleEnemyHp(88, 'medium');
+        enemies.push({ type: 'void_hydra_spawn', x: W + 44, y: by, baseY: by, vx: -148 * advMult, phase: Math.random() * 6, hp, maxHp: hp, radius: 23, r: 23, color: '#a855f7', score: 510, fireCd: 1.1 });
+      } else {
+        const hp = scaleEnemyHp(68, 'medium');
+        enemies.push({ type: 'xeno_mantis', x: W + 44, y: by, baseY: by, vx: -150 * advMult, phase: Math.random() * 6, hp, maxHp: hp, radius: 22, r: 22, color: '#34d399', score: 430, fireCd: 1.2 });
+      }
     } else if (r < 0.998) {
       // 15. CRIATURAS EVOLUÍDAS POR ERA (a cada 10 fases surgem novas feras mais fortes!)
       const tier10 = Math.floor(stageIndex / 10);
@@ -1989,6 +2016,7 @@
 
   function damagePlayer(isLethal = false) {
     if (player.invuln > 0 || overdriveTimer > 0) return;
+    hapticPulse(isLethal ? 55 : 24);
     comboCount = 0;
     comboTimer = 0;
 
@@ -3128,12 +3156,12 @@
       const rage = e.maxHp ? Math.max(0, Math.min(1, 1 - e.hp / e.maxHp)) : 0;
       const rageSpdMult = 1 + rage * 0.45;
 
-      if (e.type === 'scout' || e.type === 'micro_drone' || e.type === 'stealth_manta' || e.type === 'plasma_jelly' || e.type === 'bio_leech' || e.type === 'spore_hive' || e.type === 'xeno_mantis' || e.type === 'abyss_eye' || e.type === 'dread_squid' || e.type === 'void_seraph' || e.type === 'crimson_leviathan' || e.type === 'omega_prism') {
-        e.phase += dt * (e.type === 'micro_drone' ? 5.6 : e.type === 'bio_leech' ? 4.8 : e.type === 'stealth_manta' || e.type === 'xeno_mantis' ? 3.5 : 2.6);
+      if (e.type === 'scout' || e.type === 'micro_drone' || e.type === 'stealth_manta' || e.type === 'plasma_jelly' || e.type === 'bio_leech' || e.type === 'spore_hive' || e.type === 'xeno_mantis' || e.type === 'abyss_eye' || e.type === 'dread_squid' || e.type === 'void_seraph' || e.type === 'crimson_leviathan' || e.type === 'omega_prism' || e.type === 'bone_dragon' || e.type === 'nebula_ray' || e.type === 'void_hydra_spawn') {
+        e.phase += dt * (e.type === 'micro_drone' ? 5.6 : e.type === 'bio_leech' || e.type === 'void_hydra_spawn' ? 4.8 : e.type === 'stealth_manta' || e.type === 'xeno_mantis' || e.type === 'nebula_ray' ? 3.5 : 2.6);
         e.x += e.vx * rageSpdMult * dt;
-        const amp = e.type === 'micro_drone' ? 32 : e.type === 'stealth_manta' || e.type === 'xeno_mantis' ? 62 : e.type === 'bio_leech' ? 52 : 44;
+        const amp = e.type === 'micro_drone' ? 32 : e.type === 'nebula_ray' ? 76 : e.type === 'stealth_manta' || e.type === 'xeno_mantis' ? 62 : e.type === 'bio_leech' || e.type === 'void_hydra_spawn' ? 52 : 44;
         e.y = Math.max(ceilingY() + 24, Math.min(floorY() - 24, (e.baseY ?? e.y) + Math.sin(e.phase) * amp));
-      } else if (e.type === 'orbital_spinner') {
+      } else if (e.type === 'orbital_spinner' || e.type === 'cryo_urchin') {
         e.phase += dt * 5.2;
         e.x += e.vx * rageSpdMult * dt;
         e.y += (e.vy || 0) * rageSpdMult * dt;
@@ -3173,20 +3201,20 @@
         e.phase += dt * (1 + rage * 0.65);
         if (e.x > e.targetX) e.x -= 95 * dt;
         else e.y = H * 0.5 + Math.sin(e.phase * 1.9) * (H * 0.25);
-      } else if (e.type === 'spawner_carrier') {
+      } else if (e.type === 'spawner_carrier' || e.type === 'hive_queen') {
         e.x += e.vx * dt;
         e.y += (e.vy || 0) * dt;
         if (e.y < ceilingY() + 40 || e.y > floorY() - 40) e.vy = -(e.vy || 0);
         // Solta inimigos menores continuamente (mais rápido quando perto da morte!)
         e.spawnCd = (e.spawnCd ?? 2.2) - dt * (1 + rage * 0.7);
         if (e.spawnCd <= 0 && e.x < W - 30 && e.x > 160 && enemies.length < 24) {
-          e.spawnCd = 2.4;
-          const droneHp = scaleEnemyHp(10, 'small');
+          e.spawnCd = e.type === 'hive_queen' ? 2.1 : 2.4;
+          const droneHp = scaleEnemyHp(e.type === 'hive_queen' ? 14 : 10, 'small');
           for (const dy of [-18, 18]) {
             enemies.push({
               type: 'micro_drone', x: e.x - 18, y: e.y + dy, baseY: e.y + dy,
               vx: -255, phase: Math.random() * 6, hp: droneHp, maxHp: droneHp,
-              radius: 9, r: 9, color: '#e879f9', score: 65, fireCd: 2.5
+              radius: 9, r: 9, color: e.type === 'hive_queen' ? '#a3e635' : '#e879f9', score: 65, fireCd: 2.5
             });
           }
         }
@@ -3201,9 +3229,9 @@
         e.x += e.vx * rageSpdMult * dt;
       }
 
-      // Disparo inimigo AGRESSIVO (mais rápido, rajadas duplas/triplas e acelera perto da morte!)
+      // Disparo inimigo AGRESSIVO (com limite seguro de projéteis na tela para 60 FPS!)
       e.fireCd -= dt * (1.3 + rage * 0.9);
-      if (e.fireCd <= 0 && e.x < W - 15 && e.x > 70) {
+      if (e.fireCd <= 0 && e.x < W - 15 && e.x > 70 && enemyBullets.length < 72) {
         const bSpd = ((gameMode === 'advanced' ? 320 : 265) + stageIndex * 18) * (1 + rage * 0.35);
         const elemCol = currentElement === 'ice' ? '#7dd3fc' : currentElement === 'fire' ? '#fb923c' : '#fb7185';
         if (e.type === 'ring_shooter' || (e.type === 'titan_heavy' && rage > 0.35)) {
@@ -3213,6 +3241,18 @@
             enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * bSpd * 0.85, vy: Math.sin(ang) * bSpd * 0.85, r: 5.5, color: elemCol });
           }
           e.fireCd = 1.45;
+        } else if (e.type === 'cryo_urchin') {
+          for (let k = 0; k < 6; k++) {
+            const ang = (k / 6) * Math.PI * 2 + e.phase;
+            enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * bSpd * 0.88, vy: Math.sin(ang) * bSpd * 0.88, r: 5, color: '#7dd3fc' });
+          }
+          e.fireCd = 1.35;
+        } else if (e.type === 'bone_dragon' || e.type === 'hive_queen') {
+          const baseAng = Math.atan2(player.y - e.y, player.x - e.x);
+          for (const sp of [-0.26, 0, 0.26]) {
+            enemyBullets.push({ x: e.x - 16, y: e.y, vx: Math.cos(baseAng + sp) * bSpd * 0.96, vy: Math.sin(baseAng + sp) * bSpd * 0.96, r: 5.5, color: e.type === 'bone_dragon' ? '#38bdf8' : '#a3e635' });
+          }
+          e.fireCd = Math.max(0.75, 1.3 - stageIndex * 0.06);
         } else if (e.type === 'subboss' || e.type === 'titan_heavy') {
           const baseAng = Math.atan2(player.y - e.y, player.x - e.x);
           const spreads = rage > 0.4 ? [-0.5, -0.25, 0, 0.25, 0.5] : [-0.32, 0, 0.32];
@@ -3240,7 +3280,7 @@
             enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * bSpd * 0.72, vy: Math.sin(ang) * bSpd * 0.72, r: 5.5, color: e.type === 'omega_prism' ? '#e879f9' : '#a3e635' });
           }
           e.fireCd = e.type === 'omega_prism' ? 1.2 : 1.55;
-        } else if (e.type === 'heavy' || e.type === 'shielded' || e.type === 'stealth_manta' || e.type === 'xeno_mantis' || e.type === 'abyss_eye' || e.type === 'dread_squid' || e.type === 'void_seraph' || e.type === 'crimson_leviathan') {
+        } else if (e.type === 'heavy' || e.type === 'shielded' || e.type === 'stealth_manta' || e.type === 'xeno_mantis' || e.type === 'abyss_eye' || e.type === 'dread_squid' || e.type === 'void_seraph' || e.type === 'crimson_leviathan' || e.type === 'nebula_ray' || e.type === 'void_hydra_spawn') {
           const baseAng = Math.atan2(player.y - e.y, player.x - e.x);
           for (const sp of [-0.16, 0.16]) {
             enemyBullets.push({ x: e.x - 10, y: e.y, vx: Math.cos(baseAng + sp) * bSpd, vy: Math.sin(baseAng + sp) * bSpd, r: 5.5, color: elemCol });
@@ -3705,14 +3745,17 @@
     }
 
     for (const p of powerups) {
+      if (p.x < -40 || p.x > W + 40) continue;
       Renderer.drawPowerup(ctx, p);
     }
 
     for (const b of bullets) {
+      if (b.x < -60 || b.x > W + 60 || b.y < -60 || b.y > H + 60) continue;
       Renderer.drawBullet(ctx, b, animTime);
     }
 
     for (const e of enemies) {
+      if (e.x < -90 || e.x > W + 90) continue;
       Renderer.drawEnemy(ctx, e, player, animTime, render3D);
     }
 
@@ -3751,13 +3794,17 @@
       Renderer.drawForcePod(ctx, pod, FORCE_TYPES[force.type], animTime);
     }
 
-    // Segunda Nave Aliada Bot 3D (Espelho do modelo 3D selecionado pelo jogador!)
-    if (wingman.active && state !== 'gameover' && Ship3D) {
-      Ship3D.drawShip3D(ctx, {
-        x: wingman.x, y: wingman.y, vy: wingman.vy, shipForm: getShipForm(),
-        armorTier: player.armorTier || 0, shipClass: selectedShip,
-        skinId: selectedSkin, customColors, isWingman: true, time: animTime
-      });
+    // Segunda Nave Aliada Bot HD (Espelho do jogador em quadrante oposto!)
+    if (wingman.active && state !== 'gameover') {
+      const Spr = window.RTypeSprites;
+      const wTilt = Math.max(-0.22, Math.min(0.22, (wingman.vy || 0) * 0.00075));
+      if (!(Spr && Spr.draw(ctx, 'wingman', wingman.x, wingman.y, 70, 0, wTilt, 0.94)) && Ship3D) {
+        Ship3D.drawShip3D(ctx, {
+          x: wingman.x, y: wingman.y, vy: wingman.vy, shipForm: getShipForm(),
+          armorTier: player.armorTier || 0, shipClass: selectedShip,
+          skinId: selectedSkin, customColors, isWingman: true, time: animTime
+        });
+      }
     }
 
     // Escudo + Átomos 360° em torno da R-90 (sem shadowBlur!)
@@ -3813,6 +3860,10 @@
           const angD = animTime * 2.1 + (d * Math.PI * 2) / ecoDrones;
           const dx = player.x + Math.cos(angD) * 58;
           const dy = player.y + Math.sin(angD) * 46;
+          const Spr = window.RTypeSprites;
+          if (Spr && Spr.draw(ctx, d % 2 === 0 ? 'drone_1' : 'drone_2', dx, dy, 30, 0, 0, 1)) {
+            continue;
+          }
           ctx.save();
           ctx.translate(dx, dy);
           ctx.rotate(angD);
@@ -4362,8 +4413,34 @@
 
   let lastTime = performance.now();
   function loop(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    const rawMs = now - lastTime;
+    const dt = Math.min(0.05, rawMs / 1000);
     lastTime = now;
+
+    // Auto-Scaler Adaptativo de Resolução Interna (garante 60 FPS estáveis em qualquer celular ou PC!)
+    if (state === 'playing' && rawMs > 0 && rawMs < 120) {
+      avgFrameMs = avgFrameMs * 0.92 + rawMs * 0.08;
+      if (avgFrameMs > 21.5) {
+        slowFrameStreak++;
+        fastFrameStreak = 0;
+        if (slowFrameStreak >= 40 && dynScale > 0.72) {
+          dynScale = Math.max(0.72, Number((dynScale - 0.07).toFixed(2)));
+          slowFrameStreak = 0;
+          resizeViewport();
+        }
+      } else if (avgFrameMs < 15.8) {
+        fastFrameStreak++;
+        slowFrameStreak = 0;
+        if (fastFrameStreak >= 180 && dynScale < 1.0) {
+          dynScale = Math.min(1.0, Number((dynScale + 0.07).toFixed(2)));
+          fastFrameStreak = 0;
+          resizeViewport();
+        }
+      } else {
+        slowFrameStreak = Math.max(0, slowFrameStreak - 1);
+      }
+    }
+
     update(dt);
     draw();
     requestAnimationFrame(loop);

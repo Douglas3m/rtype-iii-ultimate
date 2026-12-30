@@ -1,19 +1,37 @@
 // Espaço Profundo Realista Pré-Assado (Horizontal) para R-TYPE III Ultimate — Otimizado para iGPU
 window.RTypeSpaceBG = (() => {
   const STAR_COLORS = ['165,204,255', '220,236,255', '255,250,240', '255,224,178', '255,188,148'];
-  const NASA_BG_FILES = [
-    'assets/bg/bg1_carina.jpg',
-    'assets/bg/bg2_pillars.jpg',
-    'assets/bg/bg3_andromeda.jpg',
-    'assets/bg/bg4_crab.jpg',
-    'assets/bg/bg5_whirlpool.jpg',
-    'assets/bg/bg6_orion.jpg'
-  ];
-  const nasaImgs = NASA_BG_FILES.map((src) => {
+  // 71 Mundos Únicos (20 Fases Espaciais + 23 Cavernas + 22 Labirintos + 6 Fotos NASA)
+  // Carregamento sob demanda com cache LRU (máx. 3 texturas na GPU por vez -> 0 spikes de RAM no celular!)
+  const WORLD_BG_FILES = [];
+  for (let i = 1; i <= 23; i++) {
+    if (i <= 20) WORLD_BG_FILES.push(`assets/bg/stage_${String(i).padStart(2, '0')}.jpg`);
+    WORLD_BG_FILES.push(`assets/bg/cave_${String(i).padStart(2, '0')}.jpg`);
+    if (i <= 22) WORLD_BG_FILES.push(`assets/bg/lab_${String(i).padStart(2, '0')}.jpg`);
+    if (i <= 6) {
+      const nasaList = ['bg1_carina.jpg', 'bg2_pillars.jpg', 'bg3_andromeda.jpg', 'bg4_crab.jpg', 'bg5_whirlpool.jpg', 'bg6_orion.jpg'];
+      WORLD_BG_FILES.push(`assets/bg/${nasaList[i - 1]}`);
+    }
+  }
+  const bgCache = new Map();
+  function getBgImage(idx) {
+    const safeIdx = ((idx % WORLD_BG_FILES.length) + WORLD_BG_FILES.length) % WORLD_BG_FILES.length;
+    if (bgCache.has(safeIdx)) {
+      const img = bgCache.get(safeIdx);
+      bgCache.delete(safeIdx);
+      bgCache.set(safeIdx, img);
+      return img;
+    }
     const img = new Image();
-    img.src = src;
+    img.decoding = 'async';
+    img.src = WORLD_BG_FILES[safeIdx];
+    bgCache.set(safeIdx, img);
+    if (bgCache.size > 3) {
+      const oldestKey = bgCache.keys().next().value;
+      bgCache.delete(oldestKey);
+    }
     return img;
-  });
+  }
   let bgScrollX = 0;
   let width = 960;
   let height = 540;
@@ -256,9 +274,9 @@ window.RTypeSpaceBG = (() => {
 
     ctx.drawImage(backdropCache, 0, 0, dw, dh);
 
-    // Fotografia Espacial Real da NASA (Hubble / James Webb) com proporção 'cover' sem amassar!
-    const bgIdx = (typeof st.bgIdx === 'number' ? st.bgIdx : Math.max(0, (st.num || 1) - 1)) % nasaImgs.length;
-    const photo = nasaImgs[bgIdx];
+    // Fundo HD do Mundo Atual (Espaço, Caverna, Labirinto ou Foto NASA) com cache LRU na GPU!
+    const bgIdx = (typeof st.bgIdx === 'number' ? st.bgIdx : Math.max(0, (st.num || 1) - 1));
+    const photo = getBgImage(bgIdx);
     if (photo && photo.complete && photo.naturalWidth > 0) {
       const tileH = dh;
       const tileW = Math.max(dw, Math.round(tileH * (photo.naturalWidth / photo.naturalHeight)));

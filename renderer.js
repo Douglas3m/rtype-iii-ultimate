@@ -261,6 +261,27 @@ window.RTypeRenderer = (() => {
   }
 
   function drawPlayerR90(ctx, player, time, visualOpts = null) {
+    // Sprite HD Transparente das 6 Naves Jogáveis (com inclinação dinâmica e aura de carga!)
+    const Spr = window.RTypeSprites;
+    if (Spr) {
+      const cls = (visualOpts && visualOpts.shipClass) || 'r90';
+      const key = cls === 'nova' ? 'ship_hyperion' : `ship_${cls}`;
+      const formScale = 1 + Math.min(3, ((visualOpts && visualOpts.shipForm) || 1) - 1) * 0.055;
+      const tilt = Math.max(-0.22, Math.min(0.22, (player.vy || 0) * 0.00075));
+      if (Spr.draw(ctx, key, player.x, player.y, 76 * formScale, 0, tilt, 1)) {
+        if (player.charge > 0.12 || player.hyperTimer > 0) {
+          const isHyper = player.hyperTimer > 0 || player.beamMode === 'hyper';
+          const r = player.hyperTimer > 0 ? 14 + Math.sin(time * 24) * 3 : 5 + player.charge * 12;
+          ctx.save();
+          ctx.fillStyle = isHyper ? 'rgba(249, 115, 22, 0.55)' : 'rgba(56, 189, 248, 0.55)';
+          ctx.beginPath(); ctx.arc(player.x + 30, player.y, r * 1.25, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(player.x + 30, player.y, r * 0.5, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        return;
+      }
+    }
     if (visualOpts && visualOpts.render3D && window.RTypeShip3D) {
       window.RTypeShip3D.drawShip3D(ctx, {
         x: player.x,
@@ -390,6 +411,15 @@ window.RTypeRenderer = (() => {
   }
 
   function drawForcePod(ctx, force, fInfo, time) {
+    const Spr = window.RTypeSprites;
+    if (Spr) {
+      const podKey = force.type === 'shadow' ? 'pod_shadow' : force.type === 'cyclone' ? 'pod_cyclone' : 'pod_round';
+      const sz = force.isClone ? 32 : 40;
+      const rot = force.type === 'cyclone' ? time * 4.5 : time * 1.6;
+      if (Spr.draw(ctx, podKey, force.x, force.y, sz, sz, rot, force.isClone ? 0.65 : 1)) {
+        return;
+      }
+    }
     ctx.save();
     ctx.translate(force.x, force.y);
     if (force.isClone) ctx.globalAlpha = 0.68;
@@ -544,13 +574,49 @@ window.RTypeRenderer = (() => {
     }
 
     // Mini barra de vida para inimigos Grandes / Fortes / Spawners
-    if ((e.type === 'titan_heavy' || e.type === 'spawner_carrier') && e.maxHp) {
+    if ((e.type === 'titan_heavy' || e.type === 'spawner_carrier' || e.type === 'hive_queen' || e.type === 'subboss') && e.maxHp) {
       const bw = 54;
       const pct = Math.max(0, Math.min(1, e.hp / e.maxHp));
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
       ctx.fillRect(e.x - bw / 2, e.y - (e.r || e.radius || 28) - 12, bw, 5);
       ctx.fillStyle = pct < 0.35 ? '#ff3b6b' : '#fb923c';
       ctx.fillRect(e.x - bw / 2, e.y - (e.r || e.radius || 28) - 12, bw * pct, 5);
+    }
+
+    // Sprites HD Transparentes para Criaturas, Naves Bydo, Cobras Mecânicas e Olhos Mecânicos!
+    const Spr = window.RTypeSprites;
+    if (Spr && e.type !== 'carrier' && e.type !== 'invader') {
+      const vIdx = Math.abs(Math.floor((e.baseY || e.score || 17) * 0.37));
+      let spKey = null;
+      let spSize = (e.r || e.radius || 20) * 2.55;
+      let spRot = 0;
+
+      if (e.type === 'xeno_mantis' || e.type === 'bio_leech') spKey = 'creature_wasp';
+      else if (e.type === 'titan_heavy' || e.type === 'spawner_carrier' || e.type === 'hive_queen') { spKey = 'creature_spider'; spSize = (e.r || 28) * 2.75; }
+      else if (e.type === 'abyss_eye' || e.type === 'dread_squid' || e.type === 'spore_hive' || e.type === 'plasma_jelly') spKey = 'creature_eye';
+      else if (e.type === 'snake' || e.type === 'bone_dragon' || e.type === 'void_hydra_spawn') { spKey = `snake_${(vIdx % 10) + 1}`; spSize = (e.r || 24) * 3.1; }
+      else if (e.type === 'orbital_spinner' || e.type === 'cryo_urchin' || e.type === 'omega_prism' || e.type === 'ring_shooter' || e.type === 'turret') {
+        spKey = `eye_${(vIdx % 10) + 1}`;
+        if (e.type === 'orbital_spinner' || e.type === 'cryo_urchin') spRot = time * 2.4;
+      } else if (e.type === 'scout' || e.type === 'charger' || e.type === 'heavy' || e.type === 'shielded' || e.type === 'stealth_manta' || e.type === 'kamikaze' || e.type === 'splitter' || e.type === 'void_seraph' || e.type === 'crimson_leviathan' || e.type === 'nebula_ray' || e.type === 'subboss') {
+        spKey = `enemy_ship_${(vIdx % 6) + 1}`;
+        if (e.type === 'subboss') spSize = 112;
+      } else if (e.type === 'micro_drone') {
+        spKey = `eye_${(vIdx % 5) + 1}`;
+        spSize = 26;
+      }
+
+      if (spKey && Spr.draw(ctx, spKey, e.x, e.y, spSize, 0, spRot, 1)) {
+        if (e.hitFlash > 0) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, (e.r || e.radius || 18) * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        return;
+      }
     }
 
     // Serpente Mecânica Espacial Articulada (blindagem orbital, juntas de plasma, propulsor na cauda e visor laser!)
@@ -697,6 +763,137 @@ window.RTypeRenderer = (() => {
         ctx.fillStyle = coreCol;
         ctx.fillRect(e.x - bw / 2, e.y - baseR - 12, bw * pct, 4.5);
       }
+      ctx.restore();
+      return;
+    }
+
+    // 1. Dragão Ósseo Espacial (wyvern esquelético com costelas pulsantes)
+    if (e.type === 'bone_dragon') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const r = e.r || 27;
+      const flap = Math.sin(time * 8.5) * 8;
+      // Cauda vertebral
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.4, 0);
+      ctx.quadraticCurveTo(r * 1.15, Math.sin(time * 7) * 10, r * 1.85, Math.cos(time * 7) * 7);
+      ctx.stroke();
+      // Asas ósseas
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#334155';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.3, -4); ctx.lineTo(r * 0.2, -r * 1.25 - flap); ctx.lineTo(r * 0.9, -r * 0.4);
+      ctx.lineTo(r * 0.9, r * 0.4); ctx.lineTo(r * 0.2, r * 1.25 + flap); ctx.lineTo(-r * 0.3, 4);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Crânio + mandíbula de plasma
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#f1f5f9';
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.35, -4); ctx.lineTo(-r * 0.35, -r * 0.45); ctx.lineTo(r * 0.35, 0); ctx.lineTo(-r * 0.35, r * 0.45);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(-r * 0.65, -3, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // 2. Rainha Colmeia Alienígena (matriarca orgânica pulsante)
+    if (e.type === 'hive_queen') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const pulse = 1 + Math.sin(time * 6) * 0.08;
+      const r = (e.r || 30) * pulse;
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#4a044e';
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.15, r * 0.85, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      // Coroa quitinosa + casulos bioluminescentes
+      ctx.fillStyle = '#a3e635';
+      for (const [cx, cy] of [[-10, -10], [4, -12], [12, 0], [4, 12], [-10, 10]]) {
+        ctx.beginPath(); ctx.arc(cx, cy, 4.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(-14, 0, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // 3. Ouriço Criogênico (esfera de gelo espinhosa giratória)
+    if (e.type === 'cryo_urchin') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(time * 2.2);
+      const r = e.r || 22;
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#0284c7';
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        const rr = k % 2 === 0 ? r * 1.32 : r * 0.62;
+        if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // 4. Raia da Nebulosa (manta translúcida bioluminescente)
+    if (e.type === 'nebula_ray') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const r = e.r || 25;
+      const wave = Math.sin(time * 7.5) * 9;
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.6, 0);
+      ctx.quadraticCurveTo(r * 1.3, wave, r * 2.0, -wave * 0.6);
+      ctx.stroke();
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : 'rgba(14, 116, 144, 0.88)';
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.25, 0);
+      ctx.quadraticCurveTo(-r * 0.1, -r * 1.35 - wave * 0.5, r * 0.85, -r * 0.25);
+      ctx.lineTo(r * 0.65, 0);
+      ctx.lineTo(r * 0.85, r * 0.25);
+      ctx.quadraticCurveTo(-r * 0.1, r * 1.35 + wave * 0.5, -r * 1.25, 0);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(-r * 0.4, -4, 2.8, 0, Math.PI * 2); ctx.arc(-r * 0.4, 4, 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // 5. Cria de Hidra do Vazio (predador bicéfalo ágil)
+    if (e.type === 'void_hydra_spawn') {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const r = e.r || 23;
+      const bite = Math.sin(time * 10) * 6;
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 4;
+      // Dois pescoços serpentinos
+      ctx.beginPath();
+      ctx.moveTo(4, -3); ctx.quadraticCurveTo(-r * 0.6, -r * 0.7 - bite, -r * 1.2, -r * 0.55);
+      ctx.moveTo(4, 3); ctx.quadraticCurveTo(-r * 0.6, r * 0.7 + bite, -r * 1.2, r * 0.55);
+      ctx.stroke();
+      // Corpo central
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#3b0764';
+      ctx.strokeStyle = '#d8b4fe';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(r * 0.3, 0, r * 0.75, r * 0.55, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Duas cabeças com olhos incandescentes
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath(); ctx.arc(-r * 1.2, -r * 0.55, 4.5, 0, Math.PI * 2); ctx.arc(-r * 1.2, r * 0.55, 4.5, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       return;
     }
@@ -1074,7 +1271,31 @@ window.RTypeRenderer = (() => {
 
     // Subchefe (Mid-Boss) com casco reforçado e barra de vida flutuante
     if (e.type === 'subboss') {
-      if (render3D && window.RTypeEnemies3D) {
+      // Mega Chefões HD Transparentes (Bydo Titan, Dreadnought, Rainha Colmeia, Sentinela Orbital) + Partes Destrutíveis!
+    const Spr = window.RTypeSprites;
+    if (Spr) {
+      const shape = boss.shape || 'dreadnought';
+      const bossKey =
+        shape === 'dreadnought' || shape === 'citadel' ? 'boss_dreadnought' :
+        shape === 'hydra' || shape === 'emperor' ? 'boss_queen' :
+        shape === 'starforge' ? 'boss_sentinel' : 'boss_titan';
+      const breath = 1 + Math.sin(time * 3.4) * 0.035;
+      const bSize = Math.max(176, (boss.r || boss.radius || 64) * 3.0) * breath;
+      drawBossOrganicLayer(ctx, boss, time, player, false);
+      if (Spr.draw(ctx, bossKey, boss.x, boss.y, bSize, 0, 0, 1)) {
+        if (boss.hitFlash > 0) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+          ctx.beginPath();
+          ctx.arc(boss.x, boss.y, (boss.r || boss.radius || 60) * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        drawBossParts(ctx, boss, time);
+        return;
+      }
+    }
+    if (render3D && window.RTypeEnemies3D) {
         window.RTypeEnemies3D.drawBoss3D(ctx, {
           x: e.x, y: e.y, r: e.r || 36, hp: e.hp, maxHp: e.maxHp || e.hp,
           color: e.color || '#f97316', accent: '#fde047', hitFlash: e.hitFlash
@@ -1367,6 +1588,30 @@ window.RTypeRenderer = (() => {
       ctx.stroke();
       ctx.restore();
     }
+    // Mega Chefões HD Transparentes (Bydo Titan, Dreadnought, Rainha Colmeia, Sentinela Orbital) + Partes Destrutíveis!
+    const Spr = window.RTypeSprites;
+    if (Spr) {
+      const shape = boss.shape || 'dreadnought';
+      const bossKey =
+        shape === 'dreadnought' || shape === 'citadel' ? 'boss_dreadnought' :
+        shape === 'hydra' || shape === 'emperor' ? 'boss_queen' :
+        shape === 'starforge' ? 'boss_sentinel' : 'boss_titan';
+      const breath = 1 + Math.sin(time * 3.4) * 0.035;
+      const bSize = Math.max(176, (boss.r || boss.radius || 64) * 3.0) * breath;
+      drawBossOrganicLayer(ctx, boss, time, player, false);
+      if (Spr.draw(ctx, bossKey, boss.x, boss.y, bSize, 0, 0, 1)) {
+        if (boss.hitFlash > 0) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+          ctx.beginPath();
+          ctx.arc(boss.x, boss.y, (boss.r || boss.radius || 60) * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        drawBossParts(ctx, boss, time);
+        return;
+      }
+    }
     if (render3D && window.RTypeEnemies3D) {
       drawBossOrganicLayer(ctx, boss, time, player, false);
       window.RTypeEnemies3D.drawBoss3D(ctx, boss, time);
@@ -1473,6 +1718,18 @@ window.RTypeRenderer = (() => {
   }
 
   function drawPowerup(ctx, p) {
+    const Spr = window.RTypeSprites;
+    if (Spr) {
+      const puMap = {
+        red: 'pu_red', blue: 'pu_blue', yellow: 'pu_yellow',
+        missile: 'pu_yellow', speed: 'pu_speed', armor: 'pu_shield',
+        bit: 'pu_bit', evo: 'pu_atom', life: 'pu_life'
+      };
+      const py = p.y + Math.sin(p.phase) * 4.5;
+      if (Spr.draw(ctx, puMap[p.type] || 'pu_yellow', p.x, py, 36, 36, 0, 1)) {
+        return;
+      }
+    }
     const cols = {
       red: '#f43f5e', blue: '#38bdf8', yellow: '#facc15',
       missile: '#fb923c', speed: '#34d399', armor: '#fde047',
@@ -1521,20 +1778,23 @@ window.RTypeRenderer = (() => {
   function drawObstacles(ctx, obstacles, st, time) {
     for (let i = 0; i < obstacles.length; i++) {
       const ob = obstacles[i];
+      // Frustum Culling: pula obstáculos fora da tela visível para manter 60 FPS constantes
+      if (ob.x + (ob.w || 60) < -70 || ob.x > W + 70) continue;
       ctx.save();
 
-      // Túnel Metálico Orbital Pressurizado & Ilha de Labirinto (zero gradientes por frame!)
+      // Túnel Metálico Orbital Pressurizado & Ilha de Labirinto (Textura Modular HD!)
       if (ob.kind === 'tech_tunnel' || ob.kind === 'labyrinth_wall') {
         const isIsland = ob.kind === 'labyrinth_wall';
-        ctx.fillStyle = isIsland ? '#1e293b' : '#172033';
-        ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+        const metalImg = window.RTypeSprites ? window.RTypeSprites.get('tile_metal_wall') : null;
+        if (metalImg) {
+          ctx.drawImage(metalImg, ob.x, ob.y, ob.w, ob.h);
+        } else {
+          ctx.fillStyle = isIsland ? '#1e293b' : '#172033';
+          ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+        }
         ctx.strokeStyle = isIsland ? '#facc15' : (st.wallAccent || '#38bdf8');
         ctx.lineWidth = 2;
         ctx.strokeRect(ob.x + 1, ob.y + 1, ob.w - 2, ob.h - 2);
-        // Nervuras metálicas verticais + trilho luminoso
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
-        ctx.fillRect(ob.x + 6, ob.y + 4, 5, Math.max(4, ob.h - 8));
-        ctx.fillRect(ob.x + ob.w - 11, ob.y + 4, 5, Math.max(4, ob.h - 8));
         const glowEdge = ob.fromTop ? ob.y + ob.h - 5 : ob.y + 2;
         ctx.fillStyle = isIsland ? '#f97316' : (st.wallAccent || '#38bdf8');
         ctx.fillRect(ob.x + 4, glowEdge, ob.w - 8, 3);
@@ -1542,10 +1802,15 @@ window.RTypeRenderer = (() => {
         continue;
       }
 
-      // Asteroide Rochoso Espacial Sólido (destrutível, crateras realistas!)
+      // Asteroide Rochoso Espacial Sólido (Sprite HD Transparente!)
       if (ob.kind === 'asteroid') {
         const cx = ob.x + ob.w * 0.5;
         const cy = ob.y + ob.h * 0.5;
+        const Spr = window.RTypeSprites;
+        if (Spr && Spr.draw(ctx, 'ob_asteroid', cx, cy, ob.w * 1.15, ob.h * 1.15, time * 0.6 + i, 1)) {
+          ctx.restore();
+          continue;
+        }
         const r = ob.w * 0.48;
         ctx.translate(cx, cy);
         ctx.rotate(time * 0.6 + i);
@@ -1612,10 +1877,15 @@ window.RTypeRenderer = (() => {
         continue;
       }
 
-      // Serra Circular Orbital (lâmina dentada giratória letal!)
+      // Serra Circular Orbital (Sprite HD Transparente giratório!)
       if (ob.kind === 'saw_blade') {
         const cx = ob.x + ob.w * 0.5;
         const cy = ob.y + ob.h * 0.5;
+        const Spr = window.RTypeSprites;
+        if (Spr && Spr.draw(ctx, 'ob_saw', cx, cy, ob.w * 1.18, ob.h * 1.18, time * 9.5, 1)) {
+          ctx.restore();
+          continue;
+        }
         const r = ob.w * 0.5;
         ctx.translate(cx, cy);
         ctx.rotate(time * 10);
@@ -1640,10 +1910,15 @@ window.RTypeRenderer = (() => {
         continue;
       }
 
-      // Mina Espinhosa Orbital Flutuante (destrutível, letal ao tocar!)
+      // Mina Espinhosa Orbital Flutuante (Sprite HD Transparente!)
       if (ob.kind === 'spike_mine') {
         const cx = ob.x + ob.w * 0.5;
         const cy = ob.y + ob.h * 0.5;
+        const Spr = window.RTypeSprites;
+        if (Spr && Spr.draw(ctx, 'ob_mine', cx, cy, ob.w * 1.25, ob.h * 1.25, time * 1.6, 1)) {
+          ctx.restore();
+          continue;
+        }
         const r = ob.w * 0.44;
         ctx.translate(cx, cy);
         ctx.rotate(time * 1.8);

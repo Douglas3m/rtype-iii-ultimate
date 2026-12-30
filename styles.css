@@ -144,6 +144,8 @@ body {
   display: block;
   background: #03060f;
   touch-action: none;
+  will-change: transform;
+  transform: translateZ(0);
 }
 
 /* Banner de Fase */
@@ -1006,6 +1008,8 @@ input[type="range"].boost-slider:focus-visible {
   justify-content: space-between;
   align-items: flex-end;
   padding: 10px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  will-change: transform;
+  transform: translateZ(0);
 }
 .touch-controls[hidden] {
   display: none !important;
