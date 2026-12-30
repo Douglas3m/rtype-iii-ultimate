@@ -6,7 +6,7 @@
   const Ship3D = window.RTypeShip3D;
 
   const canvas = document.getElementById('game-canvas');
-  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d');
   const W = 960;
   const H = 540;
 
@@ -31,9 +31,8 @@
   function resizeViewport() {
     const vw = Math.max(320, window.innerWidth || W);
     const vh = Math.max(240, window.innerHeight || H);
-    // Resolução interna adaptativa (trava 60 FPS em 4K, iGPU e celulares sem alterar proporção!)
-    const baseH = isMobDevice ? 480 : Math.min(600, Math.max(480, Math.round(vh * Math.min(1.0, window.devicePixelRatio || 1))));
-    const targetH = Math.max(360, Math.round(baseH * dynScale));
+    // Resolução interna fixa 1:1 super leve (450p no celular, 540p nativo no PC — nunca realoca canvas no meio da partida!)
+    const targetH = isMobDevice ? 450 : 540;
     const aspect = vw / vh;
     canvasH = targetH;
     canvasW = Math.max(480, Math.round(targetH * aspect));
@@ -4434,28 +4433,10 @@
     const dt = Math.min(0.05, rawMs / 1000);
     lastTime = now;
 
-    // Auto-Scaler Adaptativo de Resolução Interna (garante 60 FPS estáveis em qualquer celular ou PC!)
+    // Monitor leve de FPS (nunca redimensiona o canvas no meio do jogo -> 0 travamentos de GPU!)
     if (state === 'playing' && rawMs > 0 && rawMs < 120) {
-      avgFrameMs = avgFrameMs * 0.92 + rawMs * 0.08;
-      if (avgFrameMs > 21.5) {
-        slowFrameStreak++;
-        fastFrameStreak = 0;
-        if (slowFrameStreak >= 40 && dynScale > 0.72) {
-          dynScale = Math.max(0.72, Number((dynScale - 0.07).toFixed(2)));
-          slowFrameStreak = 0;
-          resizeViewport();
-        }
-      } else if (avgFrameMs < 15.8) {
-        fastFrameStreak++;
-        slowFrameStreak = 0;
-        if (fastFrameStreak >= 180 && dynScale < 1.0) {
-          dynScale = Math.min(1.0, Number((dynScale + 0.07).toFixed(2)));
-          fastFrameStreak = 0;
-          resizeViewport();
-        }
-      } else {
-        slowFrameStreak = Math.max(0, slowFrameStreak - 1);
-      }
+      avgFrameMs = avgFrameMs * 0.94 + rawMs * 0.06;
+      dynScale = avgFrameMs > 22 ? 0.8 : 1.0;
     }
 
     update(dt);

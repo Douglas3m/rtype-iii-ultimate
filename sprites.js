@@ -107,9 +107,8 @@ window.RTypeSprites = (() => {
     tile_piston: 'assets/sprites/tile_piston.png'
   };
 
-  // Cache LRU Sob Demanda (máx. 42 sprites na VRAM por vez -> ZERO travamento no boot e no celular!)
-  const cache = new Map();
-  const MAX_SPRITES_CACHE = 42;
+  // Cache Sob Demanda sem Evicção (carrega só quando precisa e NUNCA recarrega do disco -> 0 travamentos!)
+  const cache = Object.create(null);
 
   // Registra dinamicamente as 40 variações HD de cenário + 10 Olhos Verde-Limão + 4 Cobras Animadas
   for (let i = 1; i <= 10; i++) {
@@ -127,32 +126,28 @@ window.RTypeSprites = (() => {
     MANIFEST[`portal_${p}`] = `assets/sprites/portal_${p}.png`;
   }
 
-  // Pré-carrega APENAS os 5 sprites essenciais imediatos; o restante carrega sob demanda sem travar!
+  // Pré-carrega APENAS os 5 sprites essenciais imediatos; o restante carrega sob demanda 1 única vez!
   if (typeof Image !== 'undefined') {
     for (const k of ['ship_r90', 'wingman', 'pod_round', 'pod_shadow', 'pod_cyclone']) {
       const img = new Image();
       img.decoding = 'async';
       img.src = MANIFEST[k];
-      cache.set(k, img);
+      cache[k] = img;
     }
   }
 
   function get(key) {
-    if (!MANIFEST[key] || typeof Image === 'undefined') return null;
-    let img = cache.get(key);
+    let img = cache[key];
     if (!img) {
+      const src = MANIFEST[key];
+      if (!src || typeof Image === 'undefined') return null;
       img = new Image();
       img.decoding = 'async';
-      img.src = MANIFEST[key];
-      cache.set(key, img);
-      if (cache.size > MAX_SPRITES_CACHE) {
-        const oldest = cache.keys().next().value;
-        cache.delete(oldest);
-      }
+      img.src = src;
+      cache[key] = img;
       return null;
     }
-    if (img.complete && img.naturalWidth > 0) return img;
-    return null;
+    return (img.complete && img.naturalWidth > 0) ? img : null;
   }
 
   function draw(ctx, key, x, y, targetW, targetH, rot = 0, alpha = 1) {

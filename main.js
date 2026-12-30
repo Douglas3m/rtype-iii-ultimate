@@ -1,10 +1,8 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
 
-// Aceleração total GPU + CPU em qualquer monitor ou PC (inclusive iGPU integrada)
+// Aceleração GPU segura (sem flags experimentais que causam stutter em iGPU Windows)
 app.commandLine.appendSwitch('enable-gpu-rasterization');
-app.commandLine.appendSwitch('enable-zero-copy');
-app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('enable-accelerated-2d-canvas');
 
 function createWindow() {

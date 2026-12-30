@@ -4,18 +4,36 @@ window.RTypeRenderer = (() => {
   const H = 540;
 
   function drawBackground(ctx, st, scrollX, stars, time, prefersReducedMotion, envState = null) {
-    // 1. Espaço Profundo Realista Pré-Assado (pulado se já foi desenhado em 100% da tela inteira!)
-    if (!envState?.skipSpaceBG) {
-      if (window.RTypeSpaceBG) {
-        window.RTypeSpaceBG.draw(ctx, st);
-      } else {
-        const grad = ctx.createLinearGradient(0, 0, 0, H);
-        grad.addColorStop(0, st.bgTop);
-        grad.addColorStop(0.5, st.bgBottom);
-        grad.addColorStop(1, st.bgTop);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, W, H);
+    // Quando o SpaceBG HD já desenhou o mundo inteiro, pulamos os overdraws full-screen e Mode 7 pesados!
+    if (envState?.skipSpaceBG) {
+      const elem = envState.element || 'none';
+      if (elem === 'fire') {
+        ctx.fillStyle = '#fb923c';
+        for (let k = 0; k < 12; k++) {
+          const ex = ((W - ((time * (95 + k * 7) + k * 83) % (W + 40))) + W + 40) % (W + 40) - 20;
+          const ey = H - ((time * (45 + k * 4) + k * 59) % H);
+          ctx.fillRect(ex | 0, ey | 0, 3, 3);
+        }
+      } else if (elem === 'ice') {
+        ctx.fillStyle = '#bae6fd';
+        for (let k = 0; k < 12; k++) {
+          const ix = ((W - ((time * (80 + k * 6) + k * 71) % (W + 40))) + W + 40) % (W + 40) - 20;
+          const iy = (time * (36 + k * 3) + k * 47) % H;
+          ctx.fillRect(ix | 0, iy | 0, 3, 3);
+        }
       }
+      if (st.hasCeiling) {
+        drawMechanicalWalls(ctx, st, scrollX, time);
+      }
+      return;
+    }
+
+    // 1. Espaço Profundo Realista Pré-Assado (fallback quando SpaceBG não está ativo)
+    if (window.RTypeSpaceBG) {
+      window.RTypeSpaceBG.draw(ctx, st);
+    } else {
+      ctx.fillStyle = st.bgTop || '#040712';
+      ctx.fillRect(0, 0, W, H);
     }
 
     // 1B. Ciclo Cinematográfico AMBIENTE CLARO (Solar) / AMBIENTE ESCURO (Noturno) + FOGO / GELO + Parallax Vertical!
@@ -208,19 +226,9 @@ window.RTypeRenderer = (() => {
       ctx.fillRect(x + 80, floorY - 22, 42, 22);
     }
 
-    // Placas blindadas principais (teto e chão)
-    const topGrad = ctx.createLinearGradient(0, 0, 0, ceilH);
-    topGrad.addColorStop(0, '#070b18');
-    topGrad.addColorStop(0.75, st.wallColor);
-    topGrad.addColorStop(1, '#0b1224');
-    ctx.fillStyle = topGrad;
+    // Placas blindadas principais (teto e chão — cor sólida leve sem createLinearGradient por frame!)
+    ctx.fillStyle = st.wallColor || '#172033';
     ctx.fillRect(0, 0, W, ceilH);
-
-    const botGrad = ctx.createLinearGradient(0, floorY, 0, H);
-    botGrad.addColorStop(0, '#0b1224');
-    botGrad.addColorStop(0.25, st.wallColor);
-    botGrad.addColorStop(1, '#070b18');
-    ctx.fillStyle = botGrad;
     ctx.fillRect(0, floorY, W, H - floorY);
 
     // Painéis detalhados com rebites e dutos luminosos
